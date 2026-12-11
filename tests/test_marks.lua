@@ -116,6 +116,18 @@ T["wraps the text of the box to the window"] = function()
   end
 end
 
+T["fills the badge with the type color on a transparent background"] = function()
+  vim.api.nvim_set_hl(0, "Normal", {})
+  vim.api.nvim_set_hl(0, "AnnotateTestFg", { fg = 0x123456 })
+  require("annotate").setup({ types = { { key = "test", name = "Test", icon = "t", hl = "AnnotateTestFg", export = { prompt = "" } } } })
+  vim.api.nvim_set_hl(0, "AnnotateTestBadge", {})
+  marks.highlights()
+
+  local badge = vim.api.nvim_get_hl(0, { name = "AnnotateTestBadge" })
+  eq({ badge.bg, badge.bold }, { 0x123456, true })
+  eq(badge.fg ~= nil, true)
+end
+
 T["maps a line to the line it lines up with on the other side of a diff"] = function()
   -- a: x D y, b: x y N
   local hunks = { { 2, 1, 1, 0 }, { 3, 0, 3, 1 } }

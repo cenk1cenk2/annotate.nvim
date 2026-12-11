@@ -56,10 +56,10 @@ function M.title(types, index, width, reach)
 
   local function label(i)
     if i ~= index then
-      return ("%s %s"):format(types[i].icon, types[i].name)
+      return ("%s %s"):format(types[i].icon, types[i].name:upper())
     end
 
-    return ("[%s %s]%s"):format(types[i].icon, types[i].name, #types[i].reaches > 1 and (" (%s)"):format(reach) or "")
+    return ("[%s %s] [%s]"):format(types[i].icon, types[i].name:upper(), reach)
   end
 
   local shown = { label(index) }
@@ -100,20 +100,35 @@ end
 ---@param t annotate.Type
 ---@return string|{ [1]: string, [2]: string }[]
 function M.paint(title, t)
-  local label = ("%s %s"):format(t.icon, t.name)
-  local first, last = title:find("[" .. label .. "]", 1, true)
-  if not first then
-    first, last = title:find(label, 1, true)
+  local label, first, last
+  for _, name in ipairs({ t.name:upper(), t.name }) do
+    label = ("%s %s"):format(t.icon, name)
+    first, last = title:find("[" .. label .. "]", 1, true)
+    if not first then
+      first, last = title:find(label, 1, true)
+    end
+    if first then
+      break
+    end
   end
   if not first then
     return title
   end
 
-  return {
+  local rest = title:sub(last + 1)
+  local reach = rest:match("^ %[[^%]]+%]") or ""
+  local marks = require("annotate.marks")
+
+  local chunks = {
     { " " .. title:sub(1, first - 1), "FloatTitle" },
-    { " " .. label .. " ", require("annotate.marks").hl(t, "Badge") },
-    { title:sub(last + 1) .. " ", "FloatTitle" },
+    { " " .. label .. " ", marks.hl(t, "Badge") },
   }
+  if reach ~= "" then
+    table.insert(chunks, { reach, marks.hl(t, "Title") })
+  end
+  table.insert(chunks, { rest:sub(#reach + 1) .. " ", "FloatTitle" })
+
+  return chunks
 end
 
 --- Draws the border of a window in the color of a type.

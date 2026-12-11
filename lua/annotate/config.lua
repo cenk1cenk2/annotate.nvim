@@ -319,10 +319,10 @@ local defaults = {
     title = function(_, _, types, index, reach)
       local names = {}
       for i, t in ipairs(types) do
-        table.insert(names, i == index and ("[%s %s]"):format(t.icon, t.name) or ("%s %s"):format(t.icon, t.name))
+        table.insert(names, i == index and ("[%s %s] [%s]"):format(t.icon, t.name:upper(), reach or t.reaches[1]) or ("%s %s"):format(t.icon, t.name:upper()))
       end
 
-      return table.concat(names, " · ") .. (#types[index].reaches > 1 and (" (%s)"):format(reach) or "")
+      return table.concat(names, " · ")
     end,
     title_pos = "center",
     footer = nil,

@@ -25,25 +25,26 @@ local T = MiniTest.new_set({
 T["title lists every type with the current one in brackets"] = function()
   local types = config.options.types
 
-  eq(config.resolve(config.options.input.title, types[2], config.options.input.keys, types, 2), "1 A · [2 B] · 3 C")
+  eq(config.resolve(config.options.input.title, types[2], config.options.input.keys, types, 2), "1 A · [2 B] [here] · 3 C")
 end
 
 T["title falls back to the current type when it does not fit"] = function()
   local input = require("annotate.input")
   local types = config.options.types
 
-  eq(input.title(types, 2, 40), "1 A · [2 B] · 3 C")
-  eq(input.title(types, 2, 13), "… [2 B] · 3 C")
-  eq(input.title(types, 2, 9), "… [2 B] …")
+  eq(input.title(types, 2, 30), "1 A · [2 B] [here] · 3 C")
+  eq(input.title(types, 2, 22), "… [2 B] [here] · 3 C")
+  eq(input.title(types, 2, 12), "… [2 B] [here] …")
 end
 
 T["the title shows the current type as a badge"] = function()
   local input = require("annotate.input")
   local types = config.options.types
 
-  eq(input.paint("1 A · [2 B] · 3 C", types[2]), {
+  eq(input.paint("1 A · [2 B] [here] · 3 C", types[2]), {
     { " 1 A · ", "FloatTitle" },
     { " 2 B ", "AnnotateBBadge" },
+    { " [here]", "AnnotateBTitle" },
     { " · 3 C ", "FloatTitle" },
   })
   eq(input.paint("2 B", types[2])[2], { " 2 B ", "AnnotateBBadge" })
@@ -88,8 +89,8 @@ end
 T["title names the reach when the type has several"] = function()
   local t = { key = "a", name = "A", icon = "1", reaches = { "here", "pattern" } }
 
-  eq(config.resolve(config.options.input.title, t, config.options.input.keys, { t }, 1, "pattern"), "[1 A] (pattern)")
-  eq(require("annotate.input").title({ t }, 1, 5, "pattern"), "[1 A] (pattern)")
+  eq(config.resolve(config.options.input.title, t, config.options.input.keys, { t }, 1, "pattern"), "[1 A] [pattern]")
+  eq(require("annotate.input").title({ t }, 1, 5, "pattern"), "[1 A] [pattern]")
 end
 
 ---@param lines string[]

@@ -341,10 +341,10 @@ require("annotate").setup({
     title = function(_, _, types, index, reach)
       local names = {}
       for i, t in ipairs(types) do
-        table.insert(names, i == index and ("[%s %s]"):format(t.icon, t.name) or ("%s %s"):format(t.icon, t.name))
+        table.insert(names, i == index and ("[%s %s] [%s]"):format(t.icon, t.name:upper(), reach or t.reaches[1]) or ("%s %s"):format(t.icon, t.name:upper()))
       end
 
-      return table.concat(names, " · ") .. (#types[index].reaches > 1 and (" (%s)"):format(reach) or "")
+      return table.concat(names, " · ")
     end,
     title_pos = "center",
     -- string or fun(type, keys, types, index, reach), re-evaluated when cycling types or reaches; nil lists the hints natively
@@ -501,7 +501,7 @@ Each type describes itself twice, for two different readers:
 
 ### Input
 
-The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one as a badge in its color (`Annotate<Type>Badge`), followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
+The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type by its icon and name in capitals, with the current one as a badge in its color (`Annotate<Type>Badge`) followed by its reach, like `[here]`. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
 
 - `cycle` advances through the types in the configured order, in insert and normal mode.
 - `cycle_prev` goes back through the types, in insert and normal mode. Cycling onto a type that does not have the current reach falls back to its default.

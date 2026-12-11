@@ -835,10 +835,10 @@ T["the reach key cycles the reaches of the type and submits the chosen one"] = f
   end
 
   api.add()
-  eq(title():find("(here)", 1, true) ~= nil, true)
+  eq(title():find("[here]", 1, true) ~= nil, true)
 
   H.press(fake, keys.reach)
-  eq(title():find("(pattern)", 1, true) ~= nil, true)
+  eq(title():find("[pattern]", 1, true) ~= nil, true)
 
   vim.api.nvim_buf_set_lines(fake.win.buf, 0, -1, false, { "everywhere" })
   H.press(fake, keys.submit)

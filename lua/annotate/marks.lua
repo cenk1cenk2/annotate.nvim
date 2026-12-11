@@ -58,7 +58,9 @@ function M.highlights()
 
     vim.api.nvim_set_hl(0, M.hl(t, "Border"), { link = t.hl, default = true })
     vim.api.nvim_set_hl(0, M.hl(t, "Title"), fg and { fg = fg, bold = true, default = true } or { link = t.hl, default = true })
-    vim.api.nvim_set_hl(0, M.hl(t, "Badge"), fg and bg and { fg = bg, bg = fg, bold = true, default = true } or { link = "PmenuSel", default = true })
+    -- A transparent Normal has no background to draw the text of the badge in, so it falls back to one matching 'background'.
+    local ink = bg or (vim.o.background == "light" and 0xffffff or 0x000000)
+    vim.api.nvim_set_hl(0, M.hl(t, "Badge"), fg and { fg = ink, bg = fg, bold = true, default = true } or { link = "PmenuSel", default = true })
   end
 end
 
