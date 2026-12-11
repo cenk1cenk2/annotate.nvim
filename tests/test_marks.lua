@@ -57,14 +57,28 @@ T["puts the box above the first line with position above"] = function()
   eq({ boxes[2][2], boxes[2][4].virt_lines_above }, { 1, true })
 end
 
-T["draws a whole-file note in a box below the first line"] = function()
+T["draws a whole-file note in a double-lined box above the first line and scrolls it into view"] = function()
   store.add({ file = "a.lua", line = 0, type = "report", text = "everything" })
   marks.render(0)
 
   local boxes = vim.api.nvim_buf_get_extmarks(0, marks.box_ns, 0, -1, { details = true })
   eq(boxes[1][2], 0)
-  eq(boxes[1][4].virt_lines_above, false)
-  eq(boxes[1][4].virt_lines[1][3][1]:find("file", 1, true) ~= nil, true)
+  eq(boxes[1][4].virt_lines_above, true)
+  local lines = boxes[1][4].virt_lines
+  eq(lines[1][2][1], "╔═ ")
+  eq(lines[1][3][1]:find("whole file", 1, true) ~= nil, true)
+  eq(vim.startswith(lines[#lines][2][1], "╚"), true)
+  eq(vim.fn.winsaveview().topfill, #lines)
+end
+
+T["leaves the view alone when the window is scrolled past the first line"] = function()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(string.rep("x\n", 200), "\n"))
+  vim.cmd("normal! 100Gzt")
+  store.add({ file = "a.lua", line = 0, type = "report", text = "everything" })
+  marks.render(0)
+
+  eq(vim.fn.winsaveview().topline, 100)
+  eq(vim.fn.winsaveview().topfill, 0)
 end
 
 T["stacks the boxes of notes ending on the same line"] = function()

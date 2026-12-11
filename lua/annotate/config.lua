@@ -46,7 +46,7 @@ local M = {}
 
 ---@class annotate.MarksBoxConfig
 ---@field enabled boolean
----@field position "below"|"above" below the last line of the note or above its first, below on the first line of the buffer where nothing above it is drawn
+---@field position "below"|"above" below the last line of the note or above its first, below on the first line; whole-file notes always sit above the first line
 ---@field diff boolean draw boxes in diff view buffers too, where they push the two sides out of line
 ---@field title fun(annotation: annotate.Annotation, type: annotate.Type, reach: string): string
 
@@ -298,7 +298,7 @@ local defaults = {
       position = "below",
       diff = false,
       title = function(annotation, t, reach)
-        local scope = annotation.line == 0 and "file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
+        local scope = annotation.line == 0 and "whole file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
 
         return ("%s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, scope)
       end,
@@ -349,21 +349,21 @@ local defaults = {
   },
   picker = {
     title = "Annotations",
-    layout = "vertical",
+    layout = "default",
     hints = { "scope_next", "scope_prev", "describe", "edit", "delete", "restore", "restore_delete" },
     keys = {
       scope_next = "<C-o>",
       scope_prev = "<A-o>",
       describe = "<C-k>",
       edit = "<C-e>",
-      delete = "<C-d>",
-      delete_all = "<C-x>",
+      delete = "<C-x>",
+      delete_all = "<C-S-x>",
       type = "<C-t>",
       split = "<C-c>",
       -- in pick({ all = true })
       restore = "<C-r>",
-      restore_delete = "<C-d>",
-      restore_clear = "<C-x>",
+      restore_delete = "<C-x>",
+      restore_clear = "<C-S-x>",
     },
     force = {
       delete = false,

@@ -644,7 +644,7 @@ T["the picker footers list the hint keys each picker binds"] = function()
     return pickers[1].opts.win.input.footer_keys
   end
 
-  eq(footer(api.pick), { "<C-o>", "<A-o>", "<C-k>", "<C-e>", "<C-d>" })
+  eq(footer(api.pick), { "<C-o>", "<A-o>", "<C-k>", "<C-e>", "<C-x>" })
   eq(
     footer(function()
       api.pick({ all = true })
@@ -653,7 +653,7 @@ T["the picker footers list the hint keys each picker binds"] = function()
   )
 
   store.archive()
-  eq(footer(api.restore), { "<C-d>" })
+  eq(footer(api.restore), { "<C-x>" })
 
   require("annotate").setup({ picker = { hints = {} } })
   store.add({ type = "report", file = "a.lua", line = 1, text = "one" })
