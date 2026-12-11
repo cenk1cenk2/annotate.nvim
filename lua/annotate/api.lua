@@ -768,6 +768,25 @@ local function bring(list)
   return vim.tbl_map(store.same, copies)
 end
 
+--- Window of the current tabpage showing the file of an annotation at its revision, with `loose` at any revision when none does.
+---@param annotation annotate.Annotation
+---@param loose? boolean
+---@return integer?
+function M.window(annotation, loose)
+  local fallback
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local location = vim.api.nvim_win_get_config(win).relative == "" and sources.resolve(vim.api.nvim_win_get_buf(win), 1, 1)
+    if location and location.file == annotation.file then
+      if location.rev == annotation.rev then
+        return win
+      end
+      fallback = fallback or win
+    end
+  end
+
+  return loose and fallback or nil
+end
+
 --- Picks an annotation of the repository and jumps to it.
 --- `all` also lists the notes of the other branches with `store.per_branch`; choosing one copies it into the current branch first.
 --- `scope` is the scope the picker opens on, `all` by default, and its keys switch between `M.scopes`.
@@ -802,8 +821,27 @@ function M.pick(opts)
       end)
     end
 
+    local function land(win)
+      vim.api.nvim_set_current_win(win)
+      vim.api.nvim_win_set_cursor(win, { math.min(math.max(annotation.line, 1), vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(win))), 0 })
+    end
+
+    local shown = M.window(annotation)
+    if shown then
+      return land(shown)
+    end
+
+    if require("annotate.sources.diffview").show(annotation.file, function()
+      land(M.window(annotation, true) or vim.api.nvim_get_current_win())
+    end) then
+      return
+    end
+
     vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(r, annotation.file)))
-    vim.api.nvim_win_set_cursor(0, { math.min(math.max(annotation.line, 1), vim.api.nvim_buf_line_count(0)), 0 })
+    land(vim.api.nvim_get_current_win())
+    if annotation.rev then
+      notify(("This note was taken on %s; the lines may have moved in the working tree."):format(annotation.rev), vim.log.levels.INFO)
+    end
   end
 
   local win, actions = bind(vim.list_extend({ "scope_next", "scope_prev", "describe" }, opts.all and { "restore" } or { "edit", "delete", "delete_all", "type", "split" }))
