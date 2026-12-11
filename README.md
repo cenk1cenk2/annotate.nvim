@@ -332,7 +332,8 @@ require("annotate").setup({
   input = {
     width = 80,
     height = 10,
-    border = "rounded",
+    -- border of the input, the describe panel and, unless show.border is set, the show float: any `:h winborder` style
+    border = "single",
     -- snacks.nvim window position
     position = "float",
     -- string or fun(type, keys, types, index, reach), re-evaluated when cycling types or reaches, truncated on both sides around the current type when it does not fit
