@@ -308,8 +308,9 @@ require("annotate").setup({
       enabled = true,
       -- "below" the last line of the note or "above" its first; whole-file notes always sit above the first line in a double-lined box
       position = "below",
-      -- boxes in diff view buffers push the two sides out of line, so these get the summary
-      diff = false,
+      -- boxes in diff buffers too, the other sides padded with blank lines as tall at the matching line so they stay in line;
+      -- false gives diff buffers the summary instead
+      diff = true,
       -- header of the box, with the line range, `whole file` for whole-file notes
       title = function(annotation, t, reach)
         local scope = annotation.line == 0 and "whole file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)

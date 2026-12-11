@@ -1,6 +1,7 @@
 local M = {
   ns = vim.api.nvim_create_namespace("annotate"),
   box_ns = vim.api.nvim_create_namespace("annotate.box"),
+  strip_ns = vim.api.nvim_create_namespace("annotate.strip"),
   ---format is bufnr: { annotation id: extmark id }
   ---@type table<integer, table<string, integer>>
   tracked = {},
@@ -146,7 +147,10 @@ function M.render(bufnr)
 
   local cfg = config.options.marks
   local count = vim.api.nvim_buf_line_count(bufnr)
-  local boxed = cfg.box.enabled and (cfg.box.diff or sources.find(bufnr).name ~= "diffview")
+  local compared = sources.find(bufnr).name == "diffview" or vim.iter(vim.fn.win_findbuf(bufnr)):any(function(win)
+    return vim.wo[win].diff
+  end)
+  local boxed = cfg.box.enabled and (cfg.box.diff or not compared)
   local info = vim.fn.getwininfo(vim.fn.bufwinid(bufnr))[1]
   local width = info and info.width - info.textoff or vim.o.columns
   ---format is "row:above": { row, above, virtual lines }
@@ -204,17 +208,105 @@ function M.render(bufnr)
     })
   end
 
-  -- Lines above the first line are only drawn as filler, which a window scrolled to its top does not show until told to.
   local top = boxes["0:true"]
-  if top then
-    for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
-      vim.api.nvim_win_call(win, function()
-        local view = vim.fn.winsaveview()
-        if view.topline == 1 then
-          vim.fn.winrestview({ topfill = #top[3] })
-        end
-      end)
+  local tabpages = {}
+  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+    if top then
+      M.reveal(win, #top[3])
     end
+    if vim.wo[win].diff then
+      tabpages[vim.api.nvim_win_get_tabpage(win)] = true
+    end
+  end
+  for tabpage in pairs(tabpages) do
+    M.align(tabpage)
+  end
+end
+
+--- Scrolls a window at the top of its buffer to show the lines above the first line, which are only drawn as filler
+--- and stay hidden in a window scrolled to its top until told to.
+---@param win integer
+---@param count integer
+function M.reveal(win, count)
+  vim.api.nvim_win_call(win, function()
+    if vim.fn.winsaveview().topline == 1 then
+      vim.fn.winrestview({ topfill = count })
+    end
+  end)
+end
+
+--- The line of the other side of a diff a line lines up with after it, through the hunks of the diff between the two sides.
+--- A line inside a changed block lines up with the end of the block on the other side.
+---@param hunks integer[][] `{ start_a, count_a, start_b, count_b }` as `vim.text.diff` gives them, a count of 0 inserting after its start
+---@param line integer 1-based, 0 for above the first line
+---@return integer
+function M.counterpart(hunks, line)
+  local offset = 0
+  for _, hunk in ipairs(hunks) do
+    local start_a, count_a, start_b, count_b = unpack(hunk)
+    local last_a = count_a == 0 and start_a or start_a + count_a - 1
+    local last_b = count_b == 0 and start_b or start_b + count_b - 1
+
+    if line < (count_a == 0 and start_a + 1 or start_a) then
+      break
+    elseif count_a > 0 and line <= last_a then
+      return last_b
+    end
+
+    offset = last_b - last_a
+  end
+
+  return line + offset
+end
+
+--- Pads every other window of the diff with blank lines as tall as the boxes of each window, at the line they line up with,
+--- since diff mode does not count virtual lines and a box on one side would push the sides out of line.
+---@param tabpage integer
+function M.align(tabpage)
+  local wins = {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+    if vim.wo[win].diff then
+      wins[vim.api.nvim_win_get_buf(win)] = win
+    end
+  end
+  for bufnr in pairs(wins) do
+    vim.api.nvim_buf_clear_namespace(bufnr, M.strip_ns, 0, -1)
+  end
+
+  local diff = vim.text and vim.text.diff or vim.diff
+  local function text(bufnr)
+    return table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "\n") .. "\n"
+  end
+
+  local tops = {}
+  for source in pairs(wins) do
+    local boxes = vim.api.nvim_buf_get_extmarks(source, M.box_ns, 0, -1, { details = true })
+    for target in pairs(#boxes > 0 and wins or {}) do
+      if target ~= source then
+        local hunks = diff(text(source), text(target), { result_type = "indices" })
+        local count = vim.api.nvim_buf_line_count(target)
+
+        for _, box in ipairs(boxes) do
+          local details = box[4]
+          local line = math.min(M.counterpart(hunks, details.virt_lines_above and box[2] or box[2] + 1), count)
+          local height = #details.virt_lines
+
+          vim.api.nvim_buf_set_extmark(target, M.strip_ns, math.max(line - 1, 0), 0, {
+            virt_lines = vim.tbl_map(function()
+              return { { "" } }
+            end, details.virt_lines),
+            virt_lines_above = line == 0,
+          })
+          if line == 0 then
+            tops[target] = (tops[target] or 0) + height
+          end
+        end
+      end
+    end
+  end
+
+  for bufnr, height in pairs(tops) do
+    M.reveal(wins[bufnr], height)
   end
 end
 
@@ -268,6 +360,7 @@ function M.clear()
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     vim.api.nvim_buf_clear_namespace(bufnr, M.ns, 0, -1)
     vim.api.nvim_buf_clear_namespace(bufnr, M.box_ns, 0, -1)
+    vim.api.nvim_buf_clear_namespace(bufnr, M.strip_ns, 0, -1)
   end
 end
 
