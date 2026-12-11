@@ -411,7 +411,12 @@ function M.show()
     if index > 1 then
       vim.list_extend(lines, { "", "---", "" })
     end
-    vim.list_extend(lines, { ("## %s %s (%s)"):format(t.icon, t.name, reach), "", ("`%s`"):format(require("annotate.export").location(annotation)), "" })
+    vim.list_extend(lines, {
+      ("## %s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, M.age(annotation.created_at)),
+      "",
+      ("`%s`"):format(require("annotate.export").location(annotation)),
+      "",
+    })
     vim.list_extend(lines, posted(annotation))
     if prompt ~= "" then
       vim.list_extend(lines, { ("_%s_"):format(prompt), "" })
@@ -420,16 +425,25 @@ function M.show()
   end
 
   local border = cfg.border or config.options.input.border
+  local kinds = vim.fn.uniq(vim.fn.sort(vim.tbl_map(function(annotation)
+    return annotation.type
+  end, annotations)))
+  local t = #kinds == 1 and marks.type(annotations[1]) or nil
 
   local ok, snacks = pcall(require, "snacks")
   if not ok then
-    return vim.lsp.util.open_floating_preview(lines, "markdown", {
+    local bufnr, win = vim.lsp.util.open_floating_preview(lines, "markdown", {
       border = border,
       max_width = cfg.max_width,
       max_height = cfg.max_height,
       focusable = cfg.focusable,
       focus_id = "annotate",
     })
+    if t then
+      input.border(win, t)
+    end
+
+    return bufnr, win
   end
 
   local width = 1
@@ -470,6 +484,9 @@ function M.show()
   hover.win:on("WinLeave", function(self)
     self:close()
   end, { buf = true })
+  if t and hover.win:valid() then
+    input.border(hover.win.win, t)
+  end
   M.hover = hover
 end
 

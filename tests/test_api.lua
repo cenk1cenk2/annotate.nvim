@@ -237,7 +237,8 @@ T["show opens a float with the annotation"] = function()
   end, vim.api.nvim_list_wins())
   eq(#floats, 1)
   local content = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(floats[1]), 0, -1, false), "\n")
-  eq(content:find("Report", 1, true) ~= nil, true)
+  eq(content:find("REPORT · [here]", 1, true) ~= nil, true)
+  eq(vim.wo[floats[1]].winhighlight:find("FloatBorder:AnnotateReportBorder", 1, true) ~= nil, true)
   eq(content:find("broken\nmore", 1, true) ~= nil, true)
 end
 
@@ -827,11 +828,17 @@ T["the reach key cycles the reaches of the type and submits the chosen one"] = f
   local fake = rewriting()
   local keys = require("annotate.config").options.input.keys
 
+  local function title()
+    return table.concat(vim.tbl_map(function(chunk)
+      return chunk[1]
+    end, fake.win.title))
+  end
+
   api.add()
-  eq(fake.win.title:find("(here)", 1, true) ~= nil, true)
+  eq(title():find("(here)", 1, true) ~= nil, true)
 
   H.press(fake, keys.reach)
-  eq(fake.win.title:find("(pattern)", 1, true) ~= nil, true)
+  eq(title():find("(pattern)", 1, true) ~= nil, true)
 
   vim.api.nvim_buf_set_lines(fake.win.buf, 0, -1, false, { "everywhere" })
   H.press(fake, keys.submit)

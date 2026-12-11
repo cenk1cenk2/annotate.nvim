@@ -95,12 +95,44 @@ function M.title(types, index, width, reach)
   return ("%s%s%s"):format(left >= 1 and "… " or "", table.concat(shown, " · "), right <= #types and " …" or "")
 end
 
+--- Chunks of a window title with the label of the current type, brackets included, in the color of the type.
+---@param title string
+---@param t annotate.Type
+---@return string|{ [1]: string, [2]: string }[]
+function M.paint(title, t)
+  local label = ("%s %s"):format(t.icon, t.name)
+  local first, last = title:find("[" .. label .. "]", 1, true)
+  if not first then
+    first, last = title:find(label, 1, true)
+  end
+  if not first then
+    return title
+  end
+
+  return {
+    { " " .. title:sub(1, first - 1), "FloatTitle" },
+    { title:sub(first, last), require("annotate.marks").hl(t, "Title") },
+    { title:sub(last + 1) .. " ", "FloatTitle" },
+  }
+end
+
+--- Draws the border of a window in the color of a type.
+---@param win integer
+---@param t annotate.Type
+function M.border(win, t)
+  local parts = vim.tbl_filter(function(part)
+    return not vim.startswith(part, "FloatBorder:")
+  end, vim.split(vim.wo[win].winhighlight, ",", { trimempty = true }))
+  table.insert(parts, "FloatBorder:" .. require("annotate.marks").hl(t, "Border"))
+  vim.wo[win].winhighlight = table.concat(parts, ",")
+end
+
 --- Markdown lines telling what a type asks for at a reach: the prompt the agent reads in the export, the one reviewers read on the forge, and its reaches.
 ---@param t annotate.Type
 ---@param reach string
 ---@return string[]
 function M.describe(t, reach)
-  local lines = { ("## %s %s (%s)"):format(t.icon, t.name, reach) }
+  local lines = { ("## %s %s · [%s]"):format(t.icon, t.name:upper(), reach) }
   for _, kind in ipairs({ { "export", "Export" }, { "external", "Forge" } }) do
     local prompt = config.prompt(t, kind[1], reach)
     vim.list_extend(lines, { "", ("**%s**"):format(kind[2]), "" })
@@ -204,7 +236,12 @@ function M.open(opts, callback)
     :totable()
 
   local function title(self)
-    self:set_title(opts.title and (" %s "):format(opts.title) or M.title(types, index, vim.api.nvim_win_get_width(self.win), reach), cfg.title_pos)
+    if opts.title then
+      self:set_title((" %s "):format(opts.title), cfg.title_pos)
+    else
+      self:set_title(M.paint(M.title(types, index, vim.api.nvim_win_get_width(self.win), reach), types[index]), cfg.title_pos)
+      M.border(self.win, types[index])
+    end
     local text = footer()
     if text and self.opts.footer ~= text and self:valid() and self:has_border() then
       self.opts.footer = text
@@ -236,6 +273,7 @@ function M.open(opts, callback)
         pcall(vim.treesitter.start, win.buf, "markdown")
       end,
     })
+    M.border(panel.win, types[index])
   end
 
   --- Shows the description again after the type or reach changed, when it is open.
@@ -397,6 +435,11 @@ function M.open(opts, callback)
   })
 
   title(win)
+
+  if opts.location and not cfg.footer and win:valid() and win:has_border() then
+    win.opts.footer = vim.list_extend({ { (" %s "):format(require("annotate.export").location(opts.location)), "FloatFooter" } }, win.opts.footer or {})
+    vim.api.nvim_win_set_config(win.win, { footer = win.opts.footer, footer_pos = cfg.footer_pos })
+  end
 
   if not opts.text and not fill(win) then
     vim.cmd.startinsert()

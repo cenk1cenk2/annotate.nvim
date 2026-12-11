@@ -498,7 +498,7 @@ Each type describes itself twice, for two different readers:
 
 ### Input
 
-The input is a floating snacks.nvim window with markdown highlighting. The title lists every type with the current one in brackets, followed by the current reach when the type has several. The footer lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
+The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one in brackets and in its color, followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
 
 - `cycle` advances through the types in the configured order, in insert and normal mode.
 - `cycle_prev` goes back through the types, in insert and normal mode. Cycling onto a type that does not have the current reach falls back to its default.
@@ -544,7 +544,7 @@ The snacks.nvim preview shows a note on lines as markdown: a heading with its ty
 
 ### Show
 
-`require("annotate").show()` opens a float at the cursor, like a hover, with every note covering the cursor line: its type, location, the type's prompt and the full text, separated by a rule. It closes when the cursor moves or the buffer is left, or with `q` and `<Esc>`. Calling it again while it is open enters the float.
+`require("annotate").show()` opens a float at the cursor, like a hover, with every note covering the cursor line: a heading with its type, reach and age, its location, where it was posted, the type's prompt and the full text, separated by a rule. The border takes the color of the type when all the notes share one. It closes when the cursor moves or the buffer is left, or with `q` and `<Esc>`. Calling it again while it is open enters the float.
 
 ### Overlapping Notes
 
