@@ -500,7 +500,7 @@ Each type describes itself twice, for two different readers:
 
 ### Input
 
-The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one in brackets and in its color, followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
+The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one as a badge in its color (`Annotate<Type>Badge`), followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
 
 - `cycle` advances through the types in the configured order, in insert and normal mode.
 - `cycle_prev` goes back through the types, in insert and normal mode. Cycling onto a type that does not have the current reach falls back to its default.

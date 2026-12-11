@@ -57,6 +57,7 @@ function M.highlights()
 
     vim.api.nvim_set_hl(0, M.hl(t, "Border"), { link = t.hl, default = true })
     vim.api.nvim_set_hl(0, M.hl(t, "Title"), fg and { fg = fg, bold = true, default = true } or { link = t.hl, default = true })
+    vim.api.nvim_set_hl(0, M.hl(t, "Badge"), fg and bg and { fg = bg, bg = fg, bold = true, default = true } or { link = "PmenuSel", default = true })
   end
 end
 
