@@ -86,6 +86,7 @@ local M = {}
 
 ---@class annotate.PickerConfig
 ---@field title string
+---@field layout string|table snacks.nvim layout of the pickers, a preset name or a layout table
 ---@field keys annotate.PickerKeys
 ---@field hints string[] names of `keys` listed in the footer of a picker that binds them
 ---@field force annotate.PickerForce
@@ -348,6 +349,7 @@ local defaults = {
   },
   picker = {
     title = "Annotations",
+    layout = "vertical",
     hints = { "scope_next", "scope_prev", "describe", "edit", "delete", "restore", "restore_delete" },
     keys = {
       scope_next = "<C-o>",

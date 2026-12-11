@@ -160,7 +160,7 @@ T["edit chooses between overlapping annotations"] = function()
   require("annotate").setup()
   store.add({ file = "a.lua", line = 1, line_end = 2, type = "report", text = "range" })
   local single = store.add({ file = "a.lua", line = 1, type = "discuss", text = "single" })
-  local prompts = answer({ "Discuss: single (a.lua:1)" })
+  local prompts = answer({ "a.lua:1  single" })
   local edit
   input.open = function(opts, callback)
     edit = opts
@@ -179,7 +179,7 @@ T["delete removes only the chosen overlapping annotation"] = function()
   require("annotate").setup({ confirm_delete = false })
   store.add({ file = "a.lua", line = 1, line_end = 2, type = "report", text = "range" })
   store.add({ file = "a.lua", line = 1, type = "discuss", text = "single" })
-  answer({ "Report: range (a.lua:1-2)" })
+  answer({ "a.lua:1-2  range" })
 
   api.delete()
 
@@ -517,21 +517,39 @@ local function posted(state, reference)
   return { state = state, reference = reference, platform = "gitlab", target = 5 }
 end
 
-T["picker rows show the type, location, first line and where the note was posted"] = function()
+T["picker rows show the type, reach, location and first line in columns"] = function()
   require("annotate").setup()
+  local icon = function(key)
+    return require("annotate.config").type(key).icon
+  end
   local range = store.add({ type = "report", file = "a.lua", line = 1, line_end = 2, text = "broken\nmore" })
-  store.update(range.id, { posted = { posted("draft", "!5"), posted("published", "#1") } })
-  local whole = store.add({ type = "discuss", file = "a.lua", line = 0, text = "why" })
-  local rev = store.add({ type = "apply", file = "a.lua", line = 2, rev = "abcdef12345", text = "old" })
+  local whole = store.add({ type = "discuss", file = "lua/b.lua", line = 0, text = "why" })
+  local rev = store.add({ type = "apply", file = "a.lua", line = 2, rev = "abcdef12345", reach = "pattern", text = "old" })
   local repository = store.add({ type = "consider", line = 0, text = "overall" })
-  store.update(repository.id, { posted = { posted("queued", "#1") } })
 
-  eq(vim.tbl_map(api.describe, { store.get(range.id), whole, rev, store.get(repository.id) }), {
-    require("annotate.config").type("report").icon .. " Report  a.lua:1-2  broken  draft !5, published #1",
-    require("annotate.config").type("discuss").icon .. " Discuss  a.lua  why",
-    require("annotate.config").type("apply").icon .. " Apply  a.lua:~2 @ abcdef12345  old",
-    require("annotate.config").type("consider").icon .. " Consider  repository  overall  queued #1",
+  eq(vim.tbl_map(api.describe, { range, whole, rev, repository }), {
+    icon("report") .. " REPORT   [here]     a.lua:1-2  broken",
+    icon("discuss") .. " DISCUSS  [here]     lua/b.lua  why",
+    icon("apply") .. " APPLY    [pattern]  a.lua:~2 @abcdef1  old",
+    icon("consider") .. " CONSIDER [here]     repository  overall",
   })
+end
+
+T["picker rows pad the location and show the branch, a stale mark and the age at the right edge"] = function()
+  require("annotate").setup()
+  local gone = store.add({ type = "report", file = "a.lua", line = 9, text = "gone" })
+  gone.created_at = os.time() - 3 * 86400
+
+  local row = api.row(gone, { width = 12, branch = "feature", stale = api.stale(vim.fn.getcwd(), gone, {}) })
+  eq(row[#row - 1][1], "gone")
+  eq(row[#row - 2][1], string.rep(" ", 12 - #"a.lua:9" + 2))
+  eq(
+    vim.tbl_map(function(chunk)
+      return chunk[1]
+    end, row[#row].virt_text),
+    { "[feature]", " ", "⚠", " ", "3d" }
+  )
+  eq(api.stale(vim.fn.getcwd(), store.add({ type = "report", file = "a.lua", line = 1, text = "here" }), {}), false)
 end
 
 T["pick lists the current branch, and with all copies a note of another branch before jumping to it"] = function()
@@ -549,7 +567,7 @@ T["pick lists the current branch, and with all copies a note of another branch b
   pickers = H.picker({ "[feature]" })
   api.pick({ all = true })
 
-  eq(pickers[1].title, "Annotations (all branches)")
+  eq(vim.startswith(pickers[1].title, "Annotations (all branches) · "), true)
   eq(texts(), { "on main", "from feature" })
   eq(store.load(true)[2].posted, nil)
   eq(vim.api.nvim_win_get_cursor(0)[1], 2)
@@ -573,10 +591,21 @@ T["pick opens on a scope and its keys cycle through the scopes"] = function()
     end, shown.items())
   end
 
+  local function titled(base, counts)
+    local parts = {}
+    for _, t in ipairs(require("annotate.config").options.types) do
+      if counts[t.key] then
+        table.insert(parts, ("%s %d"):format(t.icon, counts[t.key]))
+      end
+    end
+
+    return base .. " · " .. table.concat(parts, "  ")
+  end
+
   local pickers = H.picker({})
   api.pick()
   local scoped = pickers[1]
-  eq(scoped.title, "Annotations")
+  eq(scoped.title, titled("Annotations", { report = 1, discuss = 1, apply = 2, consider = 1 }))
   eq(#notes(scoped), 5)
 
   local seen = {}
@@ -585,12 +614,12 @@ T["pick opens on a scope and its keys cycle through the scopes"] = function()
     table.insert(seen, { scoped.title, notes(scoped) })
   end
   eq(seen, {
-    { "Annotations (buffer)", { "on line", "on file", "on a diff side" } },
-    { "Annotations (file)", { "on file" } },
-    { "Annotations (lines)", { "on line", "on a diff side" } },
-    { "Annotations (cursor)", { "on line", "on file" } },
-    { "Annotations (repository)", { "overall" } },
-    { "Annotations", { "on line", "on file", "on a diff side", "elsewhere", "overall" } },
+    { titled("Annotations (buffer)", { discuss = 1, report = 1, apply = 1 }), { "on file", "on line", "on a diff side" } },
+    { titled("Annotations (file)", { discuss = 1 }), { "on file" } },
+    { titled("Annotations (lines)", { report = 1, apply = 1 }), { "on line", "on a diff side" } },
+    { titled("Annotations (cursor)", { discuss = 1, report = 1 }), { "on file", "on line" } },
+    { titled("Annotations (repository)", { consider = 1 }), { "overall" } },
+    { titled("Annotations", { report = 1, discuss = 1, apply = 2, consider = 1 }), { "overall", "on file", "on line", "on a diff side", "elsewhere" } },
   })
   eq(scoped.refreshed, #api.scopes)
 
@@ -667,22 +696,26 @@ T["the picker preview shows the code a note covers in a fenced block before its 
   local sha = vim.trim(vim.system({ "git", "rev-parse", "--short=11", "HEAD" }, { text = true }):wait().stdout)
   vim.fn.writefile({ "ONE", "TWO" }, "a.lua")
 
+  local function card(lines)
+    return table.concat(vim.list_extend({ ("## %s REPORT · [here] · now"):format(require("annotate.config").type("report").icon), "" }, lines), "\n")
+  end
+
   local range = store.add({ type = "report", file = "a.lua", line = 1, line_end = 2, text = "broken" })
-  eq(api.preview_note(root, range), table.concat({ "```lua", "-- a.lua:1-2", "ONE", "TWO", "```", "", "broken" }, "\n"))
+  eq(api.preview_note(root, range), card({ "```lua", "-- a.lua:1-2", "ONE", "TWO", "```", "", "broken" }))
 
   local committed = store.add({ type = "report", file = "a.lua", line = 2, rev = sha, text = "old" })
-  eq(api.preview_note(root, committed), table.concat({ "```lua", ("-- a.lua:~2 @ %s"):format(sha), "two", "```", "", "old" }, "\n"))
+  eq(api.preview_note(root, committed), card({ "```lua", ("-- a.lua:~2 @ %s"):format(sha), "two", "```", "", "old" }))
 
   vim.system({ "git", "add", "a.lua" }):wait()
   local staged = store.add({ type = "report", file = "a.lua", line = 1, rev = ":0:", text = "staged" })
-  eq(vim.split(api.preview_note(root, staged), "\n")[3], "ONE")
+  eq(vim.split(api.preview_note(root, staged), "\n")[5], "ONE")
 
   vim.fn.writefile({ "plain" }, "b.txt")
   local text = store.add({ type = "report", file = "b.txt", line = 1, text = "no comments" })
-  eq(api.preview_note(root, text), table.concat({ "`b.txt:1`", "", "```text", "plain", "```", "", "no comments" }, "\n"))
+  eq(api.preview_note(root, text), card({ "`b.txt:1`", "", "```text", "plain", "```", "", "no comments" }))
 
-  eq(api.preview_note(root, store.add({ type = "report", file = "a.lua", line = 0, text = "whole" })), "whole")
-  eq(api.preview_note(root, store.add({ type = "report", line = 0, text = "repository" })), "repository")
+  eq(api.preview_note(root, store.add({ type = "report", file = "a.lua", line = 0, text = "whole" })), card({ "whole" }))
+  eq(api.preview_note(root, store.add({ type = "report", line = 0, text = "repository" })), card({ "repository" }))
 end
 
 T["quickfix lists every note, repository notes without a file"] = function()

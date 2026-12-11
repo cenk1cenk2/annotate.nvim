@@ -376,6 +376,8 @@ require("annotate").setup({
   },
   picker = {
     title = "Annotations",
+    -- snacks.nvim layout of the note, type and archive pickers, a preset name like "default" or "ivy", or a layout table
+    layout = "vertical",
     -- keys listed in the footer of a picker that binds them, by their description; `?` lists them all
     hints = { "scope_next", "scope_prev", "describe", "edit", "delete", "restore", "restore_delete" },
     -- actions in the snacks.nvim picker, false disables one
@@ -510,9 +512,11 @@ A type with `prefill = "selection"`, like `rewrite`, starts a new note with the 
 
 ### Picker
 
-Each row shows the type icon and name, the reach when it is not the default of the type, the location (`path:line`, `path:line-end`, `path` for a whole file, `repository`, with `~` and `@ <rev>` for a revision), the first line of the note, and where it was posted, like `draft !5, published #1`.
+The notes are listed by file and line, repository notes first. Each row shows the type icon and name in the color of the type, its reach in brackets like `[here]`, the location (`path:line`, `path:line-end`, `path` for a whole file, `repository`, with `~` and a shortened `@<rev>` for a revision) with the directory dimmed, and the first line of the note, aligned in columns. At the right edge it shows the branch a note of another branch comes from, a `⚠` when the note covers lines past the end of its file, and how long ago it was taken, like `3d`. Searching matches the whole note, not only its first line. The title counts the listed notes of each type by their icon.
 
-The snacks.nvim preview shows a note on lines as markdown: where it was posted, the lines it covers in a fenced code block in the language of the file, read from its revision for a note on a diff side and opening with a comment on its location like `-- a.lua:1-2`, then the note itself. A language without comments gets the location above the block instead. A whole-file note previews the file, a repository note its text.
+The type chooser shows each type with its reaches and the first line of its prompt, and the archive picker each archive with its date, note count, notes per type by their icon and its branch.
+
+The snacks.nvim preview shows a note on lines as markdown: a heading with its type, reach and age, where it was posted, the lines it covers in a fenced code block in the language of the file, read from its revision for a note on a diff side and opening with a comment on its location like `-- a.lua:1-2`, then the note itself. A language without comments gets the location above the block instead. A whole-file note previews the file, a repository note its text.
 
 `<CR>` jumps to the note. The footer of each picker lists the `picker.hints` keys it binds with their descriptions. The snacks.nvim picker binds the `picker.keys` actions in insert and normal mode, and lists them in its help. An action that opens a window of its own, the input of `edit` or a confirmation, closes the picker first and reopens it with its query, selection and cursor once that window is done, unless the action ends the picker.
 
