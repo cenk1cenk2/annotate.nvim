@@ -115,12 +115,12 @@ function M.box(annotation, indent, width)
 
   local pad = string.rep(" ", indent)
   local lines = {
-    { { pad }, { "╭─ ", border }, { title, M.hl(t, "Title") }, { " " .. ("─"):rep(inner - vim.fn.strdisplaywidth(title) - 1) .. "╮", border } },
+    { { pad }, { "┌─ ", border }, { title, M.hl(t, "Title") }, { " " .. ("─"):rep(inner - vim.fn.strdisplaywidth(title) - 1) .. "┐", border } },
   }
   for _, line in ipairs(text) do
     table.insert(lines, { { pad }, { "│", border }, { " " .. line .. (" "):rep(inner - vim.fn.strdisplaywidth(line)) .. " ", M.line_hl(t) }, { "│", border } })
   end
-  table.insert(lines, { { pad }, { "╰" .. ("─"):rep(inner + 2) .. "╯", border } })
+  table.insert(lines, { { pad }, { "└" .. ("─"):rep(inner + 2) .. "┘", border } })
 
   return lines
 end
