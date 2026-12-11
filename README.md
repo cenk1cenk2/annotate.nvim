@@ -301,8 +301,22 @@ require("annotate").setup({
     sign = true,
     -- tinted background on annotated lines
     line_highlight = true,
-    -- summary at the end of the line, or above the first line for whole-file notes
+    -- summary at the end of the line in buffers without boxes, or above the first line for whole-file notes
     virtual_text = true,
+    -- the whole note in a box of virtual lines next to the lines it covers, in place of the summary
+    box = {
+      enabled = true,
+      -- "below" the last line of the note or "above" its first
+      position = "below",
+      -- boxes in diff view buffers push the two sides out of line, so these get the summary
+      diff = false,
+      -- header of the box, with the line range, `file` for whole-file notes
+      title = function(annotation, t, reach)
+        local scope = annotation.line == 0 and "file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
+
+        return ("%s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, scope)
+      end,
+    },
     -- text of the summary, led by `file` for whole-file notes and the line range for multi-line ones,
     -- with the type and the reach of the note, the default of the type when it has none, as [APPLY](here)
     virtual_text_format = function(annotation, t, reach)

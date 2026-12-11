@@ -1,5 +1,6 @@
 local M = {
   ns = vim.api.nvim_create_namespace("annotate"),
+  box_ns = vim.api.nvim_create_namespace("annotate.box"),
   ---format is bufnr: { annotation id: extmark id }
   ---@type table<integer, table<string, integer>>
   tracked = {},
@@ -24,9 +25,16 @@ function M.reach(annotation)
 end
 
 ---@param t annotate.Type
+---@param part string
+---@return string
+function M.hl(t, part)
+  return ("Annotate%s%s"):format((t.key:gsub("^%l", string.upper)), part)
+end
+
+---@param t annotate.Type
 ---@return string
 function M.line_hl(t)
-  return ("Annotate%sLine"):format(t.key:gsub("^%l", string.upper))
+  return M.hl(t, "Line")
 end
 
 function M.highlights()
@@ -46,7 +54,75 @@ function M.highlights()
     else
       vim.api.nvim_set_hl(0, M.line_hl(t), { link = "CursorLine", default = true })
     end
+
+    vim.api.nvim_set_hl(0, M.hl(t, "Border"), { link = t.hl, default = true })
+    vim.api.nvim_set_hl(0, M.hl(t, "Title"), fg and { fg = fg, bold = true, default = true } or { link = t.hl, default = true })
   end
+end
+
+--- Splits a line of text into pieces of at most the width in cells, breaking after the last space that fits.
+---@param text string
+---@param width integer
+---@return string[]
+function M.wrap(text, width)
+  local chars = vim.fn.split((text:gsub("\t", "    ")), "\\zs")
+  local lines, first = {}, 1
+
+  while first <= #chars do
+    local last, space, cells = first - 1, nil, 0
+    while last < #chars do
+      local size = vim.fn.strdisplaywidth(chars[last + 1])
+      if cells + size > width and last >= first then
+        break
+      end
+
+      last, cells = last + 1, cells + size
+      if chars[last]:match("%s") then
+        space = last
+      end
+    end
+
+    if last < #chars and space then
+      last = space
+    end
+
+    table.insert(lines, (table.concat(chars, "", first, last):gsub("%s+$", "")))
+    first = last + 1
+  end
+
+  return #lines > 0 and lines or { "" }
+end
+
+--- Virtual lines of the box drawing the note, its text wrapped to fit the width.
+---@param annotation annotate.Annotation
+---@param indent integer
+---@param width integer cells the box may take after the indent
+---@return table[]
+function M.box(annotation, indent, width)
+  local t = M.type(annotation)
+  local title = config.options.marks.box.title(annotation, t, M.reach(annotation))
+  local border = M.hl(t, "Border")
+
+  local text = {}
+  for _, line in ipairs(vim.split(annotation.text, "\n", { plain = true })) do
+    vim.list_extend(text, M.wrap(line, math.max(width - 4, 1)))
+  end
+
+  local inner = vim.fn.strdisplaywidth(title) + 2
+  for _, line in ipairs(text) do
+    inner = math.max(inner, vim.fn.strdisplaywidth(line))
+  end
+
+  local pad = string.rep(" ", indent)
+  local lines = {
+    { { pad }, { "╭─ ", border }, { title, M.hl(t, "Title") }, { " " .. ("─"):rep(inner - vim.fn.strdisplaywidth(title) - 1) .. "╮", border } },
+  }
+  for _, line in ipairs(text) do
+    table.insert(lines, { { pad }, { "│", border }, { " " .. line .. (" "):rep(inner - vim.fn.strdisplaywidth(line)) .. " ", M.line_hl(t) }, { "│", border } })
+  end
+  table.insert(lines, { { pad }, { "╰" .. ("─"):rep(inner + 2) .. "╯", border } })
+
+  return lines
 end
 
 --- Draws the annotations of the buffer's location and starts tracking their lines.
@@ -58,6 +134,7 @@ function M.render(bufnr)
   end
 
   vim.api.nvim_buf_clear_namespace(bufnr, M.ns, 0, -1)
+  vim.api.nvim_buf_clear_namespace(bufnr, M.box_ns, 0, -1)
   M.tracked[bufnr] = {}
 
   local location = sources.resolve(bufnr, 1, 1)
@@ -67,10 +144,34 @@ function M.render(bufnr)
 
   local cfg = config.options.marks
   local count = vim.api.nvim_buf_line_count(bufnr)
+  local boxed = cfg.box.enabled and (cfg.box.diff or sources.find(bufnr).name ~= "diffview")
+  local info = vim.fn.getwininfo(vim.fn.bufwinid(bufnr))[1]
+  local width = info and info.width - info.textoff or vim.o.columns
+  ---format is "row:above": { row, above, virtual lines }
+  ---@type table<string, { [1]: integer, [2]: boolean, [3]: table[] }>
+  local boxes = {}
+
+  ---@param annotation annotate.Annotation
+  local function box(annotation)
+    local above = cfg.box.position == "above" and annotation.line > 1
+    local row = annotation.line == 0 and 0 or (above and annotation.line or annotation.line_end or annotation.line) - 1
+    local indent = annotation.line == 0 and 0 or vim.api.nvim_buf_call(bufnr, function()
+      return vim.fn.indent(annotation.line)
+    end)
+    indent = math.min(indent, math.max(width - 40, 0))
+
+    local key = ("%d:%s"):format(row, above)
+    boxes[key] = boxes[key] or { row, above, {} }
+    vim.list_extend(boxes[key][3], M.box(annotation, indent, width - indent - 1))
+  end
 
   for _, annotation in ipairs(store.for_file(location.file, location.rev)) do
     local t = M.type(annotation)
-    local virt_text = cfg.virtual_text and { { cfg.virtual_text_format(annotation, t, M.reach(annotation)), t.hl } } or nil
+    local virt_text = not boxed and cfg.virtual_text and { { cfg.virtual_text_format(annotation, t, M.reach(annotation)), t.hl } } or nil
+
+    if boxed and (annotation.line_end or annotation.line) <= count then
+      box(annotation)
+    end
 
     if annotation.line == 0 then
       vim.api.nvim_buf_set_extmark(bufnr, M.ns, 0, 0, {
@@ -91,6 +192,14 @@ function M.render(bufnr)
         virt_text_pos = virt_text and "eol",
       })
     end
+  end
+
+  for _, b in pairs(boxes) do
+    vim.api.nvim_buf_set_extmark(bufnr, M.box_ns, b[1], 0, {
+      priority = cfg.priority,
+      virt_lines = b[3],
+      virt_lines_above = b[2],
+    })
   end
 end
 
@@ -143,6 +252,7 @@ function M.clear()
 
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     vim.api.nvim_buf_clear_namespace(bufnr, M.ns, 0, -1)
+    vim.api.nvim_buf_clear_namespace(bufnr, M.box_ns, 0, -1)
   end
 end
 
@@ -166,6 +276,12 @@ function M.setup()
   vim.api.nvim_create_autocmd("User", {
     group = group,
     pattern = "DiffviewDiffBufWinEnter",
+    callback = M.refresh,
+  })
+
+  vim.api.nvim_create_autocmd("WinResized", {
+    group = group,
+    desc = "wrap the boxes to the new window widths",
     callback = M.refresh,
   })
 
