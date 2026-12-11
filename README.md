@@ -301,8 +301,22 @@ require("annotate").setup({
     sign = true,
     -- tinted background on annotated lines
     line_highlight = true,
-    -- summary at the end of the line, or above the first line for whole-file notes
+    -- summary at the end of the line in buffers without boxes, or above the first line for whole-file notes
     virtual_text = true,
+    -- the whole note in a box of virtual lines next to the lines it covers, in place of the summary
+    box = {
+      enabled = true,
+      -- "below" the last line of the note or "above" its first
+      position = "below",
+      -- boxes in diff view buffers push the two sides out of line, so these get the summary
+      diff = false,
+      -- header of the box, with the line range, `file` for whole-file notes
+      title = function(annotation, t, reach)
+        local scope = annotation.line == 0 and "file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
+
+        return ("%s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, scope)
+      end,
+    },
     -- text of the summary, led by `file` for whole-file notes and the line range for multi-line ones,
     -- with the type and the reach of the note, the default of the type when it has none, as [APPLY](here)
     virtual_text_format = function(annotation, t, reach)
@@ -318,7 +332,8 @@ require("annotate").setup({
   input = {
     width = 80,
     height = 10,
-    border = "rounded",
+    -- border of the input, the describe panel and, unless show.border is set, the show float: any `:h winborder` style
+    border = "single",
     -- snacks.nvim window position
     position = "float",
     -- string or fun(type, keys, types, index, reach), re-evaluated when cycling types or reaches, truncated on both sides around the current type when it does not fit
@@ -362,6 +377,8 @@ require("annotate").setup({
   },
   picker = {
     title = "Annotations",
+    -- snacks.nvim layout of the note, type and archive pickers, a preset name like "default" or "ivy", or a layout table
+    layout = "vertical",
     -- keys listed in the footer of a picker that binds them, by their description; `?` lists them all
     hints = { "scope_next", "scope_prev", "describe", "edit", "delete", "restore", "restore_delete" },
     -- actions in the snacks.nvim picker, false disables one
@@ -482,7 +499,7 @@ Each type describes itself twice, for two different readers:
 
 ### Input
 
-The input is a floating snacks.nvim window with markdown highlighting. The title lists every type with the current one in brackets, followed by the current reach when the type has several. The footer lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
+The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one in brackets and in its color, followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
 
 - `cycle` advances through the types in the configured order, in insert and normal mode.
 - `cycle_prev` goes back through the types, in insert and normal mode. Cycling onto a type that does not have the current reach falls back to its default.
@@ -496,9 +513,11 @@ A type with `prefill = "selection"`, like `rewrite`, starts a new note with the 
 
 ### Picker
 
-Each row shows the type icon and name, the reach when it is not the default of the type, the location (`path:line`, `path:line-end`, `path` for a whole file, `repository`, with `~` and `@ <rev>` for a revision), the first line of the note, and where it was posted, like `draft !5, published #1`.
+The notes are listed by file and line, repository notes first. Each row shows the type icon and name in the color of the type, its reach in brackets like `[here]`, the location (`path:line`, `path:line-end`, `path` for a whole file, `repository`, with `~` and a shortened `@<rev>` for a revision) with the directory dimmed, and the first line of the note, aligned in columns. At the right edge it shows the branch a note of another branch comes from, a `⚠` when the note covers lines past the end of its file, and how long ago it was taken, like `3d`. Searching matches the whole note, not only its first line. The title counts the listed notes of each type by their icon.
 
-The snacks.nvim preview shows a note on lines as markdown: where it was posted, the lines it covers in a fenced code block in the language of the file, read from its revision for a note on a diff side and opening with a comment on its location like `-- a.lua:1-2`, then the note itself. A language without comments gets the location above the block instead. A whole-file note previews the file, a repository note its text.
+The type chooser shows each type with its reaches and the first line of its prompt, and the archive picker each archive with its date, note count, notes per type by their icon and its branch.
+
+The snacks.nvim preview shows a note on lines as markdown: a heading with its type, reach and age, where it was posted, the lines it covers in a fenced code block in the language of the file, read from its revision for a note on a diff side and opening with a comment on its location like `-- a.lua:1-2`, then the note itself. A language without comments gets the location above the block instead. A whole-file note previews the file, a repository note its text.
 
 `<CR>` jumps to the note. The footer of each picker lists the `picker.hints` keys it binds with their descriptions. The snacks.nvim picker binds the `picker.keys` actions in insert and normal mode, and lists them in its help. An action that opens a window of its own, the input of `edit` or a confirmation, closes the picker first and reopens it with its query, selection and cursor once that window is done, unless the action ends the picker.
 
@@ -526,7 +545,7 @@ The snacks.nvim preview shows a note on lines as markdown: where it was posted, 
 
 ### Show
 
-`require("annotate").show()` opens a float at the cursor, like a hover, with every note covering the cursor line: its type, location, the type's prompt and the full text, separated by a rule. It closes when the cursor moves or the buffer is left, or with `q` and `<Esc>`. Calling it again while it is open enters the float.
+`require("annotate").show()` opens a float at the cursor, like a hover, with every note covering the cursor line: a heading with its type, reach and age, its location, where it was posted, the type's prompt and the full text, separated by a rule. The border takes the color of the type when all the notes share one. It closes when the cursor moves or the buffer is left, or with `q` and `<Esc>`. Calling it again while it is open enters the float.
 
 ### Overlapping Notes
 

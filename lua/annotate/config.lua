@@ -44,10 +44,17 @@ local M = {}
 ---@field dir string
 ---@field per_branch boolean keep a store per branch, a detached HEAD uses the store of the repository
 
+---@class annotate.MarksBoxConfig
+---@field enabled boolean
+---@field position "below"|"above" below the last line of the note or above its first, below on the first line of the buffer where nothing above it is drawn
+---@field diff boolean draw boxes in diff view buffers too, where they push the two sides out of line
+---@field title fun(annotation: annotate.Annotation, type: annotate.Type, reach: string): string
+
 ---@class annotate.MarksConfig
 ---@field sign boolean
 ---@field line_highlight boolean
 ---@field virtual_text boolean
+---@field box annotate.MarksBoxConfig
 ---@field virtual_text_format fun(annotation: annotate.Annotation, type: annotate.Type, reach: string): string reach is the one of the note, the default of the type when it has none
 ---@field blend number
 ---@field priority integer
@@ -79,6 +86,7 @@ local M = {}
 
 ---@class annotate.PickerConfig
 ---@field title string
+---@field layout string|table snacks.nvim layout of the pickers, a preset name or a layout table
 ---@field keys annotate.PickerKeys
 ---@field hints string[] names of `keys` listed in the footer of a picker that binds them
 ---@field force annotate.PickerForce
@@ -285,6 +293,16 @@ local defaults = {
     sign = true,
     line_highlight = true,
     virtual_text = true,
+    box = {
+      enabled = true,
+      position = "below",
+      diff = false,
+      title = function(annotation, t, reach)
+        local scope = annotation.line == 0 and "file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
+
+        return ("%s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, scope)
+      end,
+    },
     virtual_text_format = function(annotation, t, reach)
       local scope = annotation.line == 0 and "file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end)
 
@@ -296,7 +314,7 @@ local defaults = {
   input = {
     width = 80,
     height = 10,
-    border = "rounded",
+    border = "single",
     position = "float",
     title = function(_, _, types, index, reach)
       local names = {}
@@ -331,6 +349,7 @@ local defaults = {
   },
   picker = {
     title = "Annotations",
+    layout = "vertical",
     hints = { "scope_next", "scope_prev", "describe", "edit", "delete", "restore", "restore_delete" },
     keys = {
       scope_next = "<C-o>",

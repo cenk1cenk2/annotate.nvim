@@ -37,6 +37,28 @@ T["title falls back to the current type when it does not fit"] = function()
   eq(input.title(types, 2, 9), "… [2 B] …")
 end
 
+T["the title colors the label of the current type"] = function()
+  local input = require("annotate.input")
+  local types = config.options.types
+
+  eq(input.paint("1 A · [2 B] · 3 C", types[2]), {
+    { " 1 A · ", "FloatTitle" },
+    { "[2 B]", "AnnotateBTitle" },
+    { " · 3 C ", "FloatTitle" },
+  })
+  eq(input.paint("custom", types[2]), "custom")
+end
+
+T["the footer names the location of a new note"] = function()
+  H.snacks()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
+  require("annotate.input").open({ type = "a", location = { file = "lua/a.lua", line = 1, line_end = 2 } }, function() end)
+
+  local footer = vim.api.nvim_win_get_config(vim.api.nvim_get_current_win()).footer
+  eq(footer[1][1], " lua/a.lua:1-2 ")
+  eq(vim.wo.winhighlight:find("FloatBorder:AnnotateABorder", 1, true) ~= nil, true)
+end
+
 T["the footer lists the hint keys the input has use for"] = function()
   local fake = H.snacks()
   local input = require("annotate.input")
@@ -146,7 +168,7 @@ T["describe lists the export and forge prompts of the type at the reach"] = func
   }
 
   eq(require("annotate.input").describe(t, "pattern"), {
-    "## 1 A (pattern)",
+    "## 1 A · [pattern]",
     "",
     "**Export**",
     "",

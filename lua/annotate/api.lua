@@ -74,15 +74,7 @@ local function choose(annotations, all, callback)
         return item
       end
 
-      local t = marks.type(item)
-
-      return ("%s %s%s: %s (%s)"):format(
-        t.icon,
-        t.name,
-        item.reach and (" (%s)"):format(item.reach) or "",
-        vim.split(item.text, "\n", { plain = true })[1],
-        require("annotate.export").location(item)
-      )
+      return M.describe(item)
     end,
   }, function(item)
     if item then
@@ -125,16 +117,41 @@ end
 --- Lets the user choose an annotation type, calling back with its key unless cancelled.
 ---@param callback fun(key: string)
 local function choose_type(callback)
+  local names = vim.tbl_map(function(t)
+    return t.name:upper()
+  end, config.options.types)
+  local width = 0
+  for _, name in ipairs(names) do
+    width = math.max(width, vim.fn.strdisplaywidth(name))
+  end
+
   require("snacks").picker.pick({
     title = "Annotation type",
+    layout = config.options.picker.layout,
     items = vim.tbl_map(function(t)
-      local prompts = vim.tbl_map(function(reach)
-        return ("%s: %s"):format(reach, config.prompt(t, "export", reach))
+      local reaches = vim.tbl_map(function(reach)
+        return ("[%s]"):format(reach)
       end, t.reaches)
+      local prompts = vim.tbl_map(function(reach)
+        return ("**[%s]** %s"):format(reach, config.prompt(t, "export", reach))
+      end, t.reaches)
+      local name = t.name:upper()
 
-      return { text = ("%s %s  %s"):format(t.icon, t.name, table.concat(t.reaches, " · ")), key = t.key, preview = { text = table.concat(prompts, "\n\n") } }
+      return {
+        text = ("%s %s  %s"):format(t.icon, t.name, table.concat(t.reaches, " · ")),
+        key = t.key,
+        row = {
+          { t.icon .. " ", marks.hl(t, "Border") },
+          { name .. (" "):rep(width - vim.fn.strdisplaywidth(name) + 1), marks.hl(t, "Title") },
+          { table.concat(reaches, " ") .. "  ", "SnacksPickerComment" },
+          { vim.split(config.prompt(t, "export", t.reaches[1]), "\n", { plain = true })[1], "SnacksPickerComment" },
+        },
+        preview = { text = ("## %s %s\n\n%s"):format(t.icon, name, table.concat(prompts, "\n\n")), ft = "markdown" },
+      }
     end, config.options.types),
-    format = "text",
+    format = function(item)
+      return item.row
+    end,
     preview = "preview",
     confirm = function(picker, item)
       picker:close()
@@ -328,13 +345,15 @@ local function covered(root, annotation)
   return lines and vim.list_slice(lines, annotation.line, annotation.line_end or annotation.line)
 end
 
---- Markdown preview of a note: where it was posted, the code it covers in a fenced block opening with a comment on its location
---- when it covers lines, the location above the block when the language has no comments, then its text.
+--- Markdown preview of a note: a heading with its type, reach and age, where it was posted, the code it covers in a fenced block
+--- opening with a comment on its location when it covers lines, the location above the block when the language has no comments, then its text.
 ---@param root string
 ---@param annotation annotate.Annotation
 ---@return string
 function M.preview_note(root, annotation)
-  local lines = posted(annotation)
+  local t = marks.type(annotation)
+  local lines = { ("## %s %s · [%s] · %s"):format(t.icon, t.name:upper(), marks.reach(annotation), M.age(annotation.created_at)), "" }
+  vim.list_extend(lines, posted(annotation))
 
   local code = covered(root, annotation)
   if code then
@@ -392,7 +411,12 @@ function M.show()
     if index > 1 then
       vim.list_extend(lines, { "", "---", "" })
     end
-    vim.list_extend(lines, { ("## %s %s (%s)"):format(t.icon, t.name, reach), "", ("`%s`"):format(require("annotate.export").location(annotation)), "" })
+    vim.list_extend(lines, {
+      ("## %s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, M.age(annotation.created_at)),
+      "",
+      ("`%s`"):format(require("annotate.export").location(annotation)),
+      "",
+    })
     vim.list_extend(lines, posted(annotation))
     if prompt ~= "" then
       vim.list_extend(lines, { ("_%s_"):format(prompt), "" })
@@ -401,16 +425,25 @@ function M.show()
   end
 
   local border = cfg.border or config.options.input.border
+  local kinds = vim.fn.uniq(vim.fn.sort(vim.tbl_map(function(annotation)
+    return annotation.type
+  end, annotations)))
+  local t = #kinds == 1 and marks.type(annotations[1]) or nil
 
   local ok, snacks = pcall(require, "snacks")
   if not ok then
-    return vim.lsp.util.open_floating_preview(lines, "markdown", {
+    local bufnr, win = vim.lsp.util.open_floating_preview(lines, "markdown", {
       border = border,
       max_width = cfg.max_width,
       max_height = cfg.max_height,
       focusable = cfg.focusable,
       focus_id = "annotate",
     })
+    if t then
+      input.border(win, t)
+    end
+
+    return bufnr, win
   end
 
   local width = 1
@@ -451,6 +484,9 @@ function M.show()
   hover.win:on("WinLeave", function(self)
     self:close()
   end, { buf = true })
+  if t and hover.win:valid() then
+    input.border(hover.win.win, t)
+  end
   M.hover = hover
 end
 
@@ -503,21 +539,129 @@ function M.status(annotation)
   )
 end
 
---- Picker row of an annotation: its type, location, first line and where it was posted.
+--- How long ago a time was in its largest whole unit, like `3d`.
+---@param time integer
+---@return string
+function M.age(time)
+  local seconds = os.time() - time
+  for _, unit in ipairs({ { 31536000, "y" }, { 2592000, "mo" }, { 604800, "w" }, { 86400, "d" }, { 3600, "h" }, { 60, "m" } }) do
+    if seconds >= unit[1] then
+      return ("%d%s"):format(math.floor(seconds / unit[1]), unit[2])
+    end
+  end
+
+  return "now"
+end
+
+--- Whether a note on the working tree covers lines past the end of its file, counting the lines of each file once in `counts`.
+---@param root string
+---@param annotation annotate.Annotation
+---@param counts table<string, integer>
+---@return boolean
+function M.stale(root, annotation, counts)
+  if not annotation.file or annotation.rev or annotation.line == 0 then
+    return false
+  end
+
+  local path = vim.fs.joinpath(root, annotation.file)
+  counts[path] = counts[path] or (vim.uv.fs_stat(path) and #vim.fn.readfile(path) or 0)
+
+  return (annotation.line_end or annotation.line) > counts[path]
+end
+
+--- Display width of the widest of the strings.
+---@param list string[]
+---@return integer
+local function widest(list)
+  local width = 0
+  for _, s in ipairs(list) do
+    width = math.max(width, vim.fn.strdisplaywidth(s))
+  end
+
+  return width
+end
+
+--- Text of highlighted chunks, leaving out the extmarks among them.
+---@param chunks snacks.picker.Highlight[]
+---@return string
+local function flat(chunks)
+  return table.concat(vim.tbl_map(function(chunk)
+    return chunk[1] or ""
+  end, chunks))
+end
+
+--- Chunks of the location of an annotation: the directory dimmed, then the file and its lines, a revision shortened.
+---@param annotation annotate.Annotation
+---@return snacks.picker.Highlight[]
+local function location_chunks(annotation)
+  if not annotation.file then
+    return { { config.options.export.repository, "SnacksPickerDir" } }
+  end
+
+  local dir = vim.fs.dirname(annotation.file)
+  local chunks = {
+    { dir ~= "." and dir .. "/" or "", "SnacksPickerDir" },
+    { vim.fs.basename(annotation.file), "SnacksPickerFile" },
+  }
+  if annotation.line > 0 then
+    local lines = annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
+    table.insert(chunks, { (annotation.rev and ":~%s" or ":%s"):format(lines), "SnacksPickerRow" })
+  end
+  if annotation.rev then
+    table.insert(chunks, { (" @%s"):format(annotation.rev:sub(1, 7)), "SnacksPickerComment" })
+  end
+
+  return chunks
+end
+
+--- Picker row of an annotation as highlighted chunks: its type and reach padded to the widest configured ones, its location
+--- padded to `width`, its first line, then at the right edge the branch it comes from, a mark when it went stale, and its age.
+---@param annotation annotate.Annotation
+---@param opts? { width?: integer, branch?: string, stale?: boolean }
+---@return snacks.picker.Highlight[]
+function M.row(annotation, opts)
+  opts = opts or {}
+  local t = marks.type(annotation)
+  local names, reaches = {}, {}
+  for _, configured in ipairs(config.options.types) do
+    table.insert(names, configured.name:upper())
+    for _, reach in ipairs(configured.reaches) do
+      table.insert(reaches, ("[%s]"):format(reach))
+    end
+  end
+
+  local name = t.name:upper()
+  local reach = ("[%s]"):format(marks.reach(annotation))
+  local chunks = {
+    { t.icon .. " ", marks.hl(t, "Border") },
+    { name .. (" "):rep(widest(names) - vim.fn.strdisplaywidth(name) + 1), marks.hl(t, "Title") },
+    { reach .. (" "):rep(widest(reaches) - vim.fn.strdisplaywidth(reach) + 2), "SnacksPickerComment" },
+  }
+
+  local location = location_chunks(annotation)
+  vim.list_extend(chunks, location)
+  local used = vim.fn.strdisplaywidth(flat(location))
+  table.insert(chunks, { (" "):rep(math.max(opts.width or 0, used) - used + 2) })
+  table.insert(chunks, { vim.split(annotation.text, "\n", { plain = true })[1] })
+
+  local edge = {}
+  if opts.branch then
+    vim.list_extend(edge, { { ("[%s]"):format(opts.branch), "SnacksPickerSpecial" }, { " " } })
+  end
+  if opts.stale then
+    vim.list_extend(edge, { { "⚠", "DiagnosticWarn" }, { " " } })
+  end
+  table.insert(edge, { M.age(annotation.created_at), "SnacksPickerComment" })
+  table.insert(chunks, { col = 0, virt_text = edge, virt_text_pos = "right_align", hl_mode = "combine" })
+
+  return chunks
+end
+
+--- Picker row of an annotation as plain text: its type, reach, location and first line.
 ---@param annotation annotate.Annotation
 ---@return string
 function M.describe(annotation)
-  local t = marks.type(annotation)
-  local status = M.status(annotation)
-
-  return ("%s %s%s  %s  %s%s"):format(
-    t.icon,
-    t.name,
-    annotation.reach and (" (%s)"):format(annotation.reach) or "",
-    require("annotate.export").location(annotation),
-    vim.split(annotation.text, "\n", { plain = true })[1],
-    status and ("  %s"):format(status) or ""
-  )
+  return (flat(M.row(annotation)):gsub("%s+$", ""))
 end
 
 --- Snacks picker windows binding the keys of the named `M.actions`, leaving out the disabled ones,
@@ -664,31 +808,49 @@ function M.pick(opts)
 
   local win, actions = bind(vim.list_extend({ "scope_next", "scope_prev", "describe" }, opts.all and { "restore" } or { "edit", "delete", "delete_all", "type", "split" }))
 
+  local function listed(picker_opts)
+    local list = candidates(picker_opts.branches, function(annotation)
+      return within(picker_opts.scope, annotation, here)
+    end)
+    table.sort(list, function(a, b)
+      return require("annotate.export").compare(a.annotation, b.annotation)
+    end)
+
+    return list
+  end
+
   require("snacks").picker.pick({
     source = "annotate",
-    title = M.title(scope, opts.all),
+    title = M.title(scope, opts.all, listed({ scope = scope, branches = opts.all })),
     scope = scope,
     branches = opts.all,
+    listed = listed,
+    layout = config.options.picker.layout,
+    sort = { fields = { "score:desc", "idx" } },
     finder = function(picker_opts)
-      return vim.tbl_map(
-        function(candidate)
-          local annotation = candidate.annotation
-          return {
-            text = M.describe(annotation) .. (candidate.branch and ("  [%s]"):format(candidate.branch) or ""),
-            file = annotation.file and vim.fs.joinpath(r, annotation.file),
-            pos = annotation.file and { math.max(annotation.line, 1), 0 },
-            annotation = annotation,
-            candidate = candidate,
-          }
-        end,
-        candidates(picker_opts.branches, function(annotation)
-          return within(picker_opts.scope, annotation, here)
-        end)
-      )
+      local list = listed(picker_opts)
+      local width = widest(vim.tbl_map(function(candidate)
+        return flat(location_chunks(candidate.annotation))
+      end, list))
+      local counts = {}
+
+      return vim.tbl_map(function(candidate)
+        local annotation = candidate.annotation
+        return {
+          text = table.concat({ M.describe(annotation), candidate.branch and ("[%s]"):format(candidate.branch) or "", (annotation.text:gsub("\n", " ")) }, " "),
+          row = M.row(annotation, { width = width, branch = candidate.branch, stale = M.stale(r, annotation, counts) }),
+          file = annotation.file and vim.fs.joinpath(r, annotation.file),
+          pos = annotation.file and { math.max(annotation.line, 1), 0 },
+          annotation = annotation,
+          candidate = candidate,
+        }
+      end, list)
     end,
     actions = actions,
     win = win,
-    format = "text",
+    format = function(item)
+      return item.row
+    end,
     preview = function(ctx)
       local annotation = ctx.item.annotation
       if ctx.picker.opts.describe then
@@ -713,12 +875,30 @@ function M.pick(opts)
   })
 end
 
---- Title of the picker, naming its scope unless it lists every note.
+--- Title of the picker, naming its scope unless it lists every note, followed by the icon and count of each type listed.
 ---@param scope annotate.Scope
 ---@param all? boolean whether it lists the notes of the other branches
+---@param list? { annotation: annotate.Annotation }[]
 ---@return string
-function M.title(scope, all)
-  return ("%s%s%s"):format(config.options.picker.title, scope ~= "all" and (" (%s)"):format(scope) or "", all and " (all branches)" or "")
+function M.title(scope, all, list)
+  local counts = {}
+  for _, candidate in ipairs(list or {}) do
+    counts[candidate.annotation.type] = (counts[candidate.annotation.type] or 0) + 1
+  end
+
+  local types = {}
+  for _, t in ipairs(config.options.types) do
+    if counts[t.key] then
+      table.insert(types, ("%s %d"):format(t.icon, counts[t.key]))
+    end
+  end
+
+  return ("%s%s%s%s"):format(
+    config.options.picker.title,
+    scope ~= "all" and (" (%s)"):format(scope) or "",
+    all and " (all branches)" or "",
+    #types > 0 and " · " .. table.concat(types, "  ") or ""
+  )
 end
 
 --- Moves the picker by `step` through `M.scopes`.
@@ -726,7 +906,7 @@ end
 ---@param step integer
 local function rescope(picker, step)
   picker.opts.scope = M.scopes[(vim.fn.index(M.scopes, picker.opts.scope) + step) % #M.scopes + 1]
-  picker.title = M.title(picker.opts.scope, picker.opts.branches)
+  picker.title = M.title(picker.opts.scope, picker.opts.branches, picker.opts.listed(picker.opts))
   picker:refresh()
 end
 
@@ -928,20 +1108,31 @@ local function archive_label(path)
     counts[annotation.type] = (counts[annotation.type] or 0) + 1
   end
 
-  local types = {}
+  local types, icons = {}, {}
   for _, t in ipairs(config.options.types) do
     if counts[t.key] then
       table.insert(types, ("%d %s"):format(counts[t.key], t.key))
+      vim.list_extend(icons, { { ("%s %d"):format(t.icon, counts[t.key]), marks.hl(t, "Title") }, { "  " } })
       counts[t.key] = nil
     end
   end
   for key, count in vim.spairs(counts) do
     table.insert(types, ("%d %s"):format(count, key))
+    vim.list_extend(icons, { { ("? %d"):format(count), "SnacksPickerComment" }, { "  " } })
   end
 
   local year, month, day, hour, min = vim.fs.basename(path):match("%-(%d%d%d%d)(%d%d)(%d%d)%-(%d%d)(%d%d)%d%d[%-%d]*%.json$")
+  local date = ("%s-%s-%s %s:%s"):format(year, month, day, hour, min)
+  local row = {
+    { date .. "  ", "SnacksPickerBold" },
+    { ("%3d notes  "):format(#annotations), "SnacksPickerComment" },
+  }
+  vim.list_extend(row, icons)
+  if content.branch then
+    table.insert(row, { col = 0, virt_text = { { ("[%s]"):format(content.branch), "SnacksPickerSpecial" } }, virt_text_pos = "right_align", hl_mode = "combine" })
+  end
 
-  return ("%s-%s-%s %s:%s%s · %d notes · %s"):format(year, month, day, hour, min, content.branch and (" · " .. content.branch) or "", #annotations, table.concat(types, ", "))
+  return ("%s%s · %d notes · %s"):format(date, content.branch and (" · " .. content.branch) or "", #annotations, table.concat(types, ", ")), row
 end
 
 --- Restores an archive, archiving the current notes first unless merging into them.
@@ -967,10 +1158,13 @@ function M.restore(opts)
   require("snacks").picker.pick({
     source = "annotate_archive",
     title = "Restore archive",
+    layout = config.options.picker.layout,
     finder = function()
       return vim.tbl_map(function(path)
+        local label, row = archive_label(path)
         return {
-          text = archive_label(path),
+          text = label,
+          row = row,
           path = path,
           preview = { text = require("annotate.export").render(store.read(path)), ft = "markdown" },
         }
@@ -978,7 +1172,9 @@ function M.restore(opts)
     end,
     actions = actions,
     win = win,
-    format = "text",
+    format = function(item)
+      return item.row
+    end,
     preview = "preview",
     confirm = function(picker, item)
       picker:close()
