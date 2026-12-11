@@ -47,7 +47,7 @@ local M = {}
 ---@class annotate.MarksBoxConfig
 ---@field enabled boolean
 ---@field position "below"|"above" below the last line of the note or above its first, below on the first line; whole-file notes always sit above the first line
----@field diff boolean draw boxes in diff view buffers too, where they push the two sides out of line
+---@field diff boolean draw boxes in diff buffers too, padding the other sides with blank lines as tall to keep them in line
 ---@field title fun(annotation: annotate.Annotation, type: annotate.Type, reach: string): string
 
 ---@class annotate.MarksConfig
@@ -296,7 +296,7 @@ local defaults = {
     box = {
       enabled = true,
       position = "below",
-      diff = false,
+      diff = true,
       title = function(annotation, t, reach)
         local scope = annotation.line == 0 and "whole file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
 

@@ -37,15 +37,16 @@ T["title falls back to the current type when it does not fit"] = function()
   eq(input.title(types, 2, 9), "… [2 B] …")
 end
 
-T["the title colors the label of the current type"] = function()
+T["the title shows the current type as a badge"] = function()
   local input = require("annotate.input")
   local types = config.options.types
 
   eq(input.paint("1 A · [2 B] · 3 C", types[2]), {
     { " 1 A · ", "FloatTitle" },
-    { "[2 B]", "AnnotateBTitle" },
+    { " 2 B ", "AnnotateBBadge" },
     { " · 3 C ", "FloatTitle" },
   })
+  eq(input.paint("2 B", types[2])[2], { " 2 B ", "AnnotateBBadge" })
   eq(input.paint("custom", types[2]), "custom")
 end
 

@@ -116,7 +116,46 @@ T["wraps the text of the box to the window"] = function()
   end
 end
 
-T["keeps the summary in diff view buffers"] = function()
+T["maps a line to the line it lines up with on the other side of a diff"] = function()
+  -- a: x D y, b: x y N
+  local hunks = { { 2, 1, 1, 0 }, { 3, 0, 3, 1 } }
+  eq(marks.counterpart(hunks, 0), 0)
+  eq(marks.counterpart(hunks, 1), 1)
+  eq(marks.counterpart(hunks, 2), 1)
+  eq(marks.counterpart(hunks, 3), 2)
+
+  -- a: x y, b: N x y
+  eq(marks.counterpart({ { 0, 0, 1, 1 } }, 1), 2)
+  -- a: x C y, b: x C1 C2 y
+  eq(marks.counterpart({ { 2, 1, 2, 2 } }, 2), 3)
+  eq(marks.counterpart({ { 2, 1, 2, 2 } }, 3), 4)
+end
+
+T["pads the other side of a diff so the box keeps the sides in line"] = function()
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two", "three", "four", "five" })
+  vim.cmd("diffthis")
+  local left = vim.api.nvim_get_current_win()
+  vim.cmd("rightbelow vnew")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "inserted", "two", "three", "four", "five" })
+  vim.cmd("diffthis")
+  local right = vim.api.nvim_get_current_win()
+  local other = vim.api.nvim_get_current_buf()
+  vim.api.nvim_set_current_win(left)
+
+  store.add({ file = "a.lua", line = 2, line_end = 3, type = "report", text = "broken\nmore" })
+  marks.render(0)
+
+  local strips = vim.api.nvim_buf_get_extmarks(other, marks.strip_ns, 0, -1, { details = true })
+  eq(#strips, 1)
+  eq(strips[1][2], 3)
+  eq(#strips[1][4].virt_lines, #vim.api.nvim_buf_get_extmarks(0, marks.box_ns, 0, -1, { details = true })[1][4].virt_lines)
+
+  vim.cmd("redraw")
+  eq(vim.fn.screenpos(left, 5, 1).row, vim.fn.screenpos(right, 6, 1).row)
+end
+
+T["keeps the summary in diff view buffers with diff off"] = function()
+  require("annotate").setup({ marks = { box = { diff = false } } })
   local root = vim.uv.cwd()
   vim.cmd.enew()
   vim.api.nvim_buf_set_name(0, ("diffview://%s/.git/abcdef12345/a.lua"):format(root))

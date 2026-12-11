@@ -95,7 +95,7 @@ function M.title(types, index, width, reach)
   return ("%s%s%s"):format(left >= 1 and "… " or "", table.concat(shown, " · "), right <= #types and " …" or "")
 end
 
---- Chunks of a window title with the label of the current type, brackets included, in the color of the type.
+--- Chunks of a window title with the label of the current type as a badge in the color of the type, its brackets dropped.
 ---@param title string
 ---@param t annotate.Type
 ---@return string|{ [1]: string, [2]: string }[]
@@ -111,7 +111,7 @@ function M.paint(title, t)
 
   return {
     { " " .. title:sub(1, first - 1), "FloatTitle" },
-    { title:sub(first, last), require("annotate.marks").hl(t, "Title") },
+    { " " .. label .. " ", require("annotate.marks").hl(t, "Badge") },
     { title:sub(last + 1) .. " ", "FloatTitle" },
   }
 end

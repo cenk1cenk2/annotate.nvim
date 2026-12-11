@@ -308,8 +308,9 @@ require("annotate").setup({
       enabled = true,
       -- "below" the last line of the note or "above" its first; whole-file notes always sit above the first line in a double-lined box
       position = "below",
-      -- boxes in diff view buffers push the two sides out of line, so these get the summary
-      diff = false,
+      -- boxes in diff buffers too, the other sides padded with blank lines as tall at the matching line so they stay in line;
+      -- false gives diff buffers the summary instead
+      diff = true,
       -- header of the box, with the line range, `whole file` for whole-file notes
       title = function(annotation, t, reach)
         local scope = annotation.line == 0 and "whole file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
@@ -500,7 +501,7 @@ Each type describes itself twice, for two different readers:
 
 ### Input
 
-The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one in brackets and in its color, followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
+The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one as a badge in its color (`Annotate<Type>Badge`), followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
 
 - `cycle` advances through the types in the configured order, in insert and normal mode.
 - `cycle_prev` goes back through the types, in insert and normal mode. Cycling onto a type that does not have the current reach falls back to its default.
