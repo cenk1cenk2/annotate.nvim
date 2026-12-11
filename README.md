@@ -306,13 +306,13 @@ require("annotate").setup({
     -- the whole note in a box of virtual lines next to the lines it covers, in place of the summary
     box = {
       enabled = true,
-      -- "below" the last line of the note or "above" its first
+      -- "below" the last line of the note or "above" its first; whole-file notes always sit above the first line in a double-lined box
       position = "below",
       -- boxes in diff view buffers push the two sides out of line, so these get the summary
       diff = false,
-      -- header of the box, with the line range, `file` for whole-file notes
+      -- header of the box, with the line range, `whole file` for whole-file notes
       title = function(annotation, t, reach)
-        local scope = annotation.line == 0 and "file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
+        local scope = annotation.line == 0 and "whole file" or annotation.line_end and ("%d-%d"):format(annotation.line, annotation.line_end) or tostring(annotation.line)
 
         return ("%s %s · [%s] · %s"):format(t.icon, t.name:upper(), reach, scope)
       end,
@@ -378,7 +378,7 @@ require("annotate").setup({
   picker = {
     title = "Annotations",
     -- snacks.nvim layout of the note, type and archive pickers, a preset name like "default" or "ivy", or a layout table
-    layout = "vertical",
+    layout = "default",
     -- keys listed in the footer of a picker that binds them, by their description; `?` lists them all
     hints = { "scope_next", "scope_prev", "describe", "edit", "delete", "restore", "restore_delete" },
     -- actions in the snacks.nvim picker, false disables one
@@ -387,15 +387,16 @@ require("annotate").setup({
       scope_prev = "<A-o>",
       describe = "<C-k>",
       edit = "<C-e>",
-      delete = "<C-d>",
-      delete_all = "<C-x>",
+      delete = "<C-x>",
+      -- terminals that do not report Ctrl+Shift see it as <C-x>; rebind it there
+      delete_all = "<C-S-x>",
       type = "<C-t>",
       split = "<C-c>",
       -- in pick({ all = true })
       restore = "<C-r>",
       -- in the restore picker
-      restore_delete = "<C-d>",
-      restore_clear = "<C-x>",
+      restore_delete = "<C-x>",
+      restore_clear = "<C-S-x>",
     },
     -- skip the confirmation of the delete, delete_all and split actions, delete also covers restore_delete
     force = {

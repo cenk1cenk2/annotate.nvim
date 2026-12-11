@@ -113,14 +113,15 @@ function M.box(annotation, indent, width)
     inner = math.max(inner, vim.fn.strdisplaywidth(line))
   end
 
+  local c = annotation.line == 0 and { "╔", "═", "╗", "║", "╚", "╝" } or { "┌", "─", "┐", "│", "└", "┘" }
   local pad = string.rep(" ", indent)
   local lines = {
-    { { pad }, { "┌─ ", border }, { title, M.hl(t, "Title") }, { " " .. ("─"):rep(inner - vim.fn.strdisplaywidth(title) - 1) .. "┐", border } },
+    { { pad }, { c[1] .. c[2] .. " ", border }, { title, M.hl(t, "Title") }, { " " .. c[2]:rep(inner - vim.fn.strdisplaywidth(title) - 1) .. c[3], border } },
   }
   for _, line in ipairs(text) do
-    table.insert(lines, { { pad }, { "│", border }, { " " .. line .. (" "):rep(inner - vim.fn.strdisplaywidth(line)) .. " ", M.line_hl(t) }, { "│", border } })
+    table.insert(lines, { { pad }, { c[4], border }, { " " .. line .. (" "):rep(inner - vim.fn.strdisplaywidth(line)) .. " ", M.line_hl(t) }, { c[4], border } })
   end
-  table.insert(lines, { { pad }, { "└" .. ("─"):rep(inner + 2) .. "┘", border } })
+  table.insert(lines, { { pad }, { c[5] .. c[2]:rep(inner + 2) .. c[6], border } })
 
   return lines
 end
@@ -153,7 +154,7 @@ function M.render(bufnr)
 
   ---@param annotation annotate.Annotation
   local function box(annotation)
-    local above = cfg.box.position == "above" and annotation.line > 1
+    local above = annotation.line == 0 or cfg.box.position == "above" and annotation.line > 1
     local row = annotation.line == 0 and 0 or (above and annotation.line or annotation.line_end or annotation.line) - 1
     local indent = annotation.line == 0 and 0 or vim.api.nvim_buf_call(bufnr, function()
       return vim.fn.indent(annotation.line)
@@ -200,6 +201,19 @@ function M.render(bufnr)
       virt_lines = b[3],
       virt_lines_above = b[2],
     })
+  end
+
+  -- Lines above the first line are only drawn as filler, which a window scrolled to its top does not show until told to.
+  local top = boxes["0:true"]
+  if top then
+    for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+      vim.api.nvim_win_call(win, function()
+        local view = vim.fn.winsaveview()
+        if view.topline == 1 then
+          vim.fn.winrestview({ topfill = #top[3] })
+        end
+      end)
+    end
   end
 end
 
