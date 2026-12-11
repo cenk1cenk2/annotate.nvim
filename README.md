@@ -341,10 +341,10 @@ require("annotate").setup({
     title = function(_, _, types, index, reach)
       local names = {}
       for i, t in ipairs(types) do
-        table.insert(names, i == index and ("[%s %s]"):format(t.icon, t.name) or ("%s %s"):format(t.icon, t.name))
+        table.insert(names, i == index and ("[%s %s] [%s]"):format(t.icon, t.name:upper(), reach or t.reaches[1]) or ("%s %s"):format(t.icon, t.name:upper()))
       end
 
-      return table.concat(names, " · ") .. (#types[index].reaches > 1 and (" (%s)"):format(reach) or "")
+      return table.concat(names, " · ")
     end,
     title_pos = "center",
     -- string or fun(type, keys, types, index, reach), re-evaluated when cycling types or reaches; nil lists the hints natively
@@ -501,7 +501,7 @@ Each type describes itself twice, for two different readers:
 
 ### Input
 
-The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type with the current one as a badge in its color (`Annotate<Type>Badge`), followed by the current reach when the type has several. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
+The input is a floating snacks.nvim window with markdown highlighting, its border in the color of the current type. The title lists every type by its icon and name in capitals, with the current one as a badge in its color (`Annotate<Type>Badge`) followed by its reach, like `[here]`. The footer names the location of a new note, then lists the `input.hints` keys with their descriptions through snacks.nvim, leaving out the reach key when no type has several reaches, the selection key when there is nothing to insert, and the type keys in a free-text input.
 
 - `cycle` advances through the types in the configured order, in insert and normal mode.
 - `cycle_prev` goes back through the types, in insert and normal mode. Cycling onto a type that does not have the current reach falls back to its default.
@@ -521,7 +521,7 @@ The type chooser shows each type with its reaches and the first line of its prom
 
 The snacks.nvim preview shows a note on lines as markdown: a heading with its type, reach and age, where it was posted, the lines it covers in a fenced code block in the language of the file, read from its revision for a note on a diff side and opening with a comment on its location like `-- a.lua:1-2`, then the note itself. A language without comments gets the location above the block instead. A whole-file note previews the file, a repository note its text.
 
-`<CR>` jumps to the note. The footer of each picker lists the `picker.hints` keys it binds with their descriptions. The snacks.nvim picker binds the `picker.keys` actions in insert and normal mode, and lists them in its help. An action that opens a window of its own, the input of `edit` or a confirmation, closes the picker first and reopens it with its query, selection and cursor once that window is done, unless the action ends the picker.
+`<CR>` jumps to the note: to a window of the current tab that already shows its file, the side showing its revision first, else to a diffview view that lists the file, switching to its tab and moving it to the file, else it opens the file in the current window, saying so when the note was taken on a revision. The footer of each picker lists the `picker.hints` keys it binds with their descriptions. The snacks.nvim picker binds the `picker.keys` actions in insert and normal mode, and lists them in its help. An action that opens a window of its own, the input of `edit` or a confirmation, closes the picker first and reopens it with its query, selection and cursor once that window is done, unless the action ends the picker.
 
 - `scope_next` and `scope_prev` switch the list between the scopes below, keeping the picker open.
 - `describe` toggles the preview between the note and the prompts of its type at its reach, like the `describe` key of the input.

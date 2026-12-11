@@ -77,4 +77,34 @@ function M.resolve(bufnr, line1, line2)
   }
 end
 
+--- Shows a file in the first diffview view that lists it, switching to its tabpage, and calls back once its diff
+--- windows are ready. Returns false without calling back when no view lists the file.
+---@param path string relative to the repository root
+---@param callback fun()
+---@return boolean
+function M.show(path, callback)
+  local ok, lib = pcall(require, "diffview.lib")
+  if not ok then
+    return false
+  end
+
+  for _, view in ipairs(lib.views or {}) do
+    for _, file in view.files and view.files:iter() or function() end do
+      if file.path == path then
+        vim.api.nvim_set_current_tabpage(view.tabpage)
+        if view.cur_entry and view.cur_entry.path == path then
+          vim.schedule(callback)
+        else
+          vim.api.nvim_create_autocmd("User", { pattern = "DiffviewDiffBufWinEnter", once = true, callback = vim.schedule_wrap(callback) })
+          view:set_file_by_path(path, true)
+        end
+
+        return true
+      end
+    end
+  end
+
+  return false
+end
+
 return M

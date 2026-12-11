@@ -48,6 +48,7 @@ local T = MiniTest.new_set({
     end,
     post_case = function()
       package.loaded.snacks = nil
+      package.loaded["diffview.lib"] = nil
       vim.cmd.stopinsert()
       input.open = open
       vim.ui.select = select
@@ -553,6 +554,74 @@ T["picker rows pad the location and show the branch, a stale mark and the age at
   eq(api.stale(vim.fn.getcwd(), store.add({ type = "report", file = "a.lua", line = 1, text = "here" }), {}), false)
 end
 
+T["pick jumps to a window already showing the file instead of opening it again"] = function()
+  require("annotate").setup()
+  vim.fn.writefile({ "b" }, "b.lua")
+  local shown = vim.api.nvim_get_current_win()
+  vim.cmd("vsplit b.lua")
+  local wins = #vim.api.nvim_list_wins()
+  store.add({ type = "report", file = "a.lua", line = 2, text = "here" })
+
+  H.picker({ "here" })
+  api.pick()
+
+  eq(vim.api.nvim_get_current_win(), shown)
+  eq(#vim.api.nvim_list_wins(), wins)
+  eq(vim.api.nvim_win_get_cursor(0)[1], 2)
+end
+
+T["pick moves an open diffview view to the file and lands on the side of the note"] = function()
+  require("annotate").setup()
+  local root = vim.fn.getcwd()
+  local view = { tabpage = vim.api.nvim_get_current_tabpage(), files = {} }
+  function view.files.iter()
+    local done = false
+    return function()
+      if not done then
+        done = true
+        return 1, { path = "a.lua" }
+      end
+    end
+  end
+  function view.set_file_by_path(_, path)
+    vim.cmd("vnew")
+    vim.api.nvim_buf_set_name(0, ("diffview://%s/.git/abcdef12345/%s"):format(root, path))
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
+    vim.cmd("wincmd p")
+    vim.api.nvim_exec_autocmds("User", { pattern = "DiffviewDiffBufWinEnter" })
+  end
+  package.loaded["diffview.lib"] = {
+    views = { view },
+    get_current_view = function() end,
+  }
+  store.add({ type = "report", file = "a.lua", line = 2, rev = "abcdef12345", text = "old side" })
+
+  H.picker({ "old side" })
+  api.pick()
+  vim.wait(200, function()
+    return vim.api.nvim_buf_get_name(0):find("diffview://", 1, true) ~= nil
+  end)
+
+  eq(vim.api.nvim_buf_get_name(0):find("abcdef12345/a.lua", 1, true) ~= nil, true)
+  eq(vim.api.nvim_win_get_cursor(0)[1], 2)
+end
+
+T["pick opens a note on a revision in the working tree when nothing shows it, saying so"] = function()
+  require("annotate").setup()
+  vim.cmd.enew()
+  local messages = {}
+  vim.notify = function(message)
+    table.insert(messages, message)
+  end
+  store.add({ type = "report", file = "a.lua", line = 2, rev = "abcdef12345", text = "elsewhere" })
+
+  H.picker({ "elsewhere" })
+  api.pick()
+
+  eq(vim.fs.basename(vim.api.nvim_buf_get_name(0)), "a.lua")
+  eq(messages, { "This note was taken on abcdef12345; the lines may have moved in the working tree." })
+end
+
 T["pick lists the current branch, and with all copies a note of another branch before jumping to it"] = function()
   require("annotate").setup({ store = { per_branch = true } })
   vim.system({ "git", "symbolic-ref", "HEAD", "refs/heads/feature" }):wait()
@@ -835,10 +904,10 @@ T["the reach key cycles the reaches of the type and submits the chosen one"] = f
   end
 
   api.add()
-  eq(title():find("(here)", 1, true) ~= nil, true)
+  eq(title():find("[here]", 1, true) ~= nil, true)
 
   H.press(fake, keys.reach)
-  eq(title():find("(pattern)", 1, true) ~= nil, true)
+  eq(title():find("[pattern]", 1, true) ~= nil, true)
 
   vim.api.nvim_buf_set_lines(fake.win.buf, 0, -1, false, { "everywhere" })
   H.press(fake, keys.submit)
