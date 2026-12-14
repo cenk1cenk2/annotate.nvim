@@ -7,6 +7,11 @@ T["completes symbols from the annotated buffer's language servers"] = function()
   local input = vim.api.nvim_create_buf(false, true)
   vim.b[input].annotate_origin = origin
 
+  local get_clients = vim.lsp.get_clients
+  vim.lsp.get_clients = function(filter)
+    eq(filter, { bufnr = origin, method = "workspace/symbol" })
+    return { {} }
+  end
   local request = vim.lsp.buf_request_all
   vim.lsp.buf_request_all = function(bufnr, method, params, handler)
     eq({ bufnr, method, params.query }, { origin, "workspace/symbol", "res" })
@@ -25,6 +30,7 @@ T["completes symbols from the annotated buffer's language servers"] = function()
     response = r
   end)
   vim.lsp.buf_request_all = request
+  vim.lsp.get_clients = get_clients
 
   eq(
     vim.tbl_map(function(item)
@@ -33,6 +39,31 @@ T["completes symbols from the annotated buffer's language servers"] = function()
     { { "resolve" }, { "Resolver" } }
   )
   eq({ response.is_incomplete_forward, response.is_incomplete_backward }, { false, true })
+end
+
+T["skips the request when no client supports workspace symbols"] = function()
+  local input = vim.api.nvim_create_buf(false, true)
+  vim.b[input].annotate_origin = vim.api.nvim_create_buf(false, true)
+
+  local request = vim.lsp.buf_request_all
+  local requested = false
+  vim.lsp.buf_request_all = function()
+    requested = true
+  end
+
+  local response
+  require("annotate.blink").new():get_completions({
+    bufnr = input,
+    get_keyword = function()
+      return "res"
+    end,
+  }, function(r)
+    response = r
+  end)
+  vim.lsp.buf_request_all = request
+
+  eq(requested, false)
+  eq(response, { items = {}, is_incomplete_forward = true, is_incomplete_backward = true })
 end
 
 T["returns nothing without an annotated buffer or a short keyword"] = function()

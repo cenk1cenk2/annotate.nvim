@@ -19,7 +19,7 @@ function M:get_completions(context, callback)
   local origin = vim.b[context.bufnr].annotate_origin
   local keyword = context.get_keyword()
 
-  if not origin or not vim.api.nvim_buf_is_valid(origin) or #keyword < 2 then
+  if not origin or not vim.api.nvim_buf_is_valid(origin) or #keyword < 2 or #vim.lsp.get_clients({ bufnr = origin, method = "workspace/symbol" }) == 0 then
     callback({ items = {}, is_incomplete_forward = true, is_incomplete_backward = true })
     return
   end
