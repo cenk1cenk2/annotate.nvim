@@ -1273,6 +1273,12 @@ function M.quickfix()
   end
 end
 
+--- Number of annotations of the repository and its branch, cheap enough to call from a statusline.
+---@return integer
+function M.count()
+  return #store.all()
+end
+
 --- Archives the annotations of the repository and clears the marks after confirmation.
 ---@param opts? { force?: boolean } force skips the confirmation
 function M.clear(opts)
