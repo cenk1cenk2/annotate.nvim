@@ -16,6 +16,7 @@ local M = {
   clear = require("annotate.api").clear,
   restore = require("annotate.api").restore,
   clear_archive = require("annotate.api").clear_archive,
+  count = require("annotate.api").count,
   export = require("annotate.export").export,
   preview = require("annotate.export").preview,
   publishers = require("annotate.publishers"),

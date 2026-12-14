@@ -769,6 +769,22 @@ sources = {
 },
 ```
 
+## Statusline
+
+`require("annotate").count()` returns the number of notes of the repository and its branch. It reads the loaded store, so it is cheap enough to call on every statusline redraw.
+
+For [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim), the `annotate` component shows the count and hides itself while there are no notes or the plugin is not loaded yet. It takes the usual component options, `icon` defaulting to `󰠮`:
+
+```lua
+require("lualine").setup({
+  sections = {
+    lualine_x = {
+      { "annotate", icon = "󰠮" },
+    },
+  },
+})
+```
+
 ## Commands
 
 `:Annotate <subcommand>`
