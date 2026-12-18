@@ -36,7 +36,8 @@ function M:get_completions(context, callback)
         if not seen[symbol.name] then
           seen[symbol.name] = true
           local kind = symbol_kinds[symbol.kind]
-          local path = symbol.location and symbol.location.uri and vim.uri_to_fname(symbol.location.uri)
+          -- TODO: @cenk1cenk2 drop the vim.uri_to_fname fallback once Neovim 0.13 is the minimum
+          local path = symbol.location and symbol.location.uri and (vim.uri and vim.uri.to_fname or vim.uri_to_fname)(symbol.location.uri)
 
           table.insert(items, {
             label = symbol.name,
