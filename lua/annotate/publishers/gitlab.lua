@@ -1,3 +1,6 @@
+-- TODO: @cenk1cenk2 drop the vim.uri_encode fallback once Neovim 0.13 is the minimum
+local uri_encode = vim.uri and vim.uri.encode or vim.uri_encode
+
 ---@class annotate.Publisher
 local M = {}
 
@@ -49,7 +52,7 @@ function M.api(remote, endpoint, opts)
     "api",
     "--hostname",
     remote.host,
-    ("projects/%s/%s"):format(vim.uri_encode(remote.path, "rfc2396"), endpoint),
+    ("projects/%s/%s"):format(uri_encode(remote.path, "rfc2396"), endpoint),
   }
   if opts.method then
     vim.list_extend(cmd, { "--method", opts.method })
@@ -96,7 +99,7 @@ end
 function M.resolve(remote)
   local publishers = require("annotate.publishers")
 
-  local mr = M.api(remote, ("merge_requests?source_branch=%s&state=opened"):format(vim.uri_encode(remote.branch, "rfc2396")))[1]
+  local mr = M.api(remote, ("merge_requests?source_branch=%s&state=opened"):format(uri_encode(remote.branch, "rfc2396")))[1]
   if not mr then
     return nil
   end
